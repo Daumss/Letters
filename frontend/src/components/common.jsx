@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../styles/layout.css';
 
-export default function Common({ user, onLogout, children }) {
+export default function Common({ user, children }) {
   const navigate = useNavigate();
 
   // --- 네비게이션 바 스크롤 감지 로직 ---
@@ -34,6 +34,23 @@ export default function Common({ user, onLogout, children }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // --- 실제 로그아웃 처리 함수 ---
+  const handleLogout = async () => {
+    try {
+      // 1. 서버에 로그아웃 요청 (쿠키 삭제 처리)
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } catch (err) {
+      console.error('로그아웃 요청 중 오류 발생:', err);
+    } finally {
+      // 2. 현재 URL에 있던 디버그 쿼리 스트링(예: ?debug=1)을 보존한 채 루트로 이동
+      const searchParams = window.location.search;
+      window.location.href = `/${searchParams}`;
+    }
+  };
+
   // --- 푸터 연도 계산 ---
   const currentYear = new Date().getFullYear();
   const yearDisplay = currentYear > 2026 ? `2026~${currentYear}` : '2026';
@@ -43,10 +60,10 @@ export default function Common({ user, onLogout, children }) {
       {/* 1. 공통 반응형 네비게이션 바 */}
       <nav className={`nav-bar ${visible ? 'nav-visible' : 'nav-hidden'}`}>
         <div className="nav-container">
-          {/* PC 상단바 전용: 왼쪽 끝 파비콘 로고 (누르면 /home 이동) */}
+          {/* PC 상단바 전용: 왼쪽 끝 파비콘 로고 (누르면 /home 이동, 디버그 유지) */}
           <button 
             className="nav-brand" 
-            onClick={() => navigate('/home')} 
+            onClick={() => navigate(`/home${window.location.search}`)} 
             title="홈으로 이동"
           >
             <img src="/favicon.png" alt="Favicon" className="nav-favicon" />
@@ -98,7 +115,8 @@ export default function Common({ user, onLogout, children }) {
 
                   <div className="dropdown-divider" />
 
-                  <button className="dropdown-item danger" onClick={() => { setDropdownOpen(false); onLogout(); }}>
+                  {/* 로그아웃 버튼 */}
+                  <button className="dropdown-item danger" onClick={() => { setDropdownOpen(false); handleLogout(); }}>
                     로그아웃
                   </button>
                 </div>
@@ -122,6 +140,7 @@ export default function Common({ user, onLogout, children }) {
           <div className="footer-links">
             <a
               href="https://raw.githubusercontent.com/Daumss/Letters/refs/heads/main/LICENSE"
+              target="_blank"
               rel="noopener noreferrer"
               className="footer-link"
             >
@@ -144,3 +163,4 @@ export default function Common({ user, onLogout, children }) {
     </div>
   );
 }
+

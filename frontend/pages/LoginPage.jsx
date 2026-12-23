@@ -1,25 +1,307 @@
 import React, { useState, useEffect, useRef } from 'react';
+import AutocompleteInput from '../src/components/AutocompleteInput';
+import { buildSubjectOptions } from '../src/declare/subjectOptions';
 
 export default function LoginPage() {
   const [role, setRole] = useState('STUDENT');
-  
+
   const [schoolName, setSchoolName] = useState('');
+  const [selectedSchoolId, setSelectedSchoolId] = useState(null);
   const [gradYear, setGradYear] = useState('');
   const [name, setName] = useState('');
   const [subject, setSubject] = useState('');
-  
+
   const [schoolOptions, setSchoolOptions] = useState([]);
+  const [dbGradYears, setDbGradYears] = useState([]);
+  const [dbSubjects, setDbSubjects] = useState([]);
+
   const [showTerms, setShowTerms] = useState(false);
   const [termsContent, setTermsContent] = useState('');
+
+  const [viewport, setViewport] = useState(() => ({
+    height:
+      typeof window !== 'undefined'
+        ? window.visualViewport?.height || window.innerHeight
+        : 800,
+    offsetTop:
+      typeof window !== 'undefined' ? window.visualViewport?.offsetTop || 0 : 0,
+    keyboardOpen: false,
+  }));
 
   const gradYearRef = useRef(null);
   const studentNameRef = useRef(null);
   const teacherNameRef = useRef(null);
   const submitBtnRef = useRef(null);
+  const scrollContainerRef = useRef(null);
+  const cardRef = useRef(null);
+  const canvasRef = useRef(null);
 
-  // 현재 URL의 쿼리 스트링(예: ?debug=1)을 포함하여 /home으로 이동하는 헬퍼 함수
+  // 키보드/뷰포트 변화 추적
+  // 파티클 네트워크 캔버스 (발사형 신규 점 + 감속 페이드인 + 화면 밖 페이드아웃)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    let animationFrameId;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let particles = [];
+    let targetCount = 64;
+    let lastShotAt = 0;
+
+    const mouse = { x: null, y: null, radius: 130 };
+
+    const createBaseParticle = (x, y, alpha = 0.85) => ({
+      x: x ?? Math.random() * width,
+      y: y ?? Math.random() * height,
+      vx: (Math.random() - 0.5) * 0.85,
+      vy: (Math.random() - 0.5) * 0.85,
+      radius: Math.random() * 1.8 + 4,
+      alpha,
+      targetAlpha: 0.85,
+      state: 'normal', // 'launching' | 'normal' | 'fadingOut'
+      drag: 1,
+    });
+
+    const launchShotParticle = () => {
+      if (particles.length < 2) return;
+
+      const from = particles[Math.floor(Math.random() * particles.length)];
+      let to = particles[Math.floor(Math.random() * particles.length)];
+      if (to === from) {
+        to = {
+          x: Math.random() * width,
+          y: Math.random() * height,
+        };
+      }
+
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const initialSpeed = Math.min(Math.max(dist * 0.032, 3.2), 7.5);
+
+      particles.push({
+        x: from.x,
+        y: from.y,
+        vx: (dx / dist) * initialSpeed,
+        vy: (dy / dist) * initialSpeed,
+        radius: Math.random() * 1.8 + 3.5,
+        alpha: 0,
+        targetAlpha: 0.88,
+        state: 'launching',
+        drag: 0.955,
+      });
+    };
+
+    const initParticles = () => {
+      targetCount = Math.min(Math.max(Math.floor((width * height) / 14000), 30), 120);
+      particles = Array.from({ length: targetCount }, () =>
+        createBaseParticle(undefined, undefined, 0.85)
+      );
+    };
+
+    const syncSize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      initParticles();
+    };
+
+    syncSize();
+
+    const handleMouseMove = (e) => {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+    };
+
+    const handleTouchMove = (e) => {
+      if (e.touches.length > 0) {
+        mouse.x = e.touches[0].clientX;
+        mouse.y = e.touches[0].clientY;
+      }
+    };
+
+    const handlePointerLeave = () => {
+      mouse.x = null;
+      mouse.y = null;
+    };
+
+    window.addEventListener('resize', syncSize);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('mouseout', handlePointerLeave);
+    window.addEventListener('touchend', handlePointerLeave);
+
+    const draw = (now = 0) => {
+      ctx.clearRect(0, 0, width, height);
+
+      // 가끔씩 다른 점으로 새 점 발사 (개수 상한 유지)
+      if (now - lastShotAt > 1000 && particles.length < targetCount + 12) {
+        launchShotParticle();
+        lastShotAt = now;
+      }
+
+      const margin = 24;
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+
+        if (p.state === 'launching') {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vx *= p.drag;
+          p.vy *= p.drag;
+
+          // 속도가 줄어들면서 서서히 밝아짐
+          p.alpha = Math.min(p.targetAlpha, p.alpha + 0.032);
+
+          const speed = Math.hypot(p.vx, p.vy);
+          if (speed < 0.95) {
+            p.state = 'normal';
+            p.vx = (Math.random() - 0.5) * 0.85;
+            p.vy = (Math.random() - 0.5) * 0.85;
+          }
+        } else {
+          p.x += p.vx;
+          p.y += p.vy;
+
+          if (p.alpha < p.targetAlpha && p.state !== 'fadingOut') {
+            p.alpha = Math.min(p.targetAlpha, p.alpha + 0.02);
+          }
+        }
+
+        // 화면 밖으로 나가면 반사 대신 서서히 투명해지며 제거
+        const isOutside =
+          p.x < -margin || p.x > width + margin || p.y < -margin || p.y > height + margin;
+
+        if (isOutside) {
+          p.state = 'fadingOut';
+          p.alpha -= 0.035;
+          if (p.alpha <= 0) {
+            particles.splice(i, 1);
+            // 제거된 만큼 일반 점으로 보충해 전체 개수 유지
+            if (particles.length < targetCount) {
+              const edge = Math.floor(Math.random() * 4);
+              const spawnX =
+                edge === 0 ? Math.random() * width : edge === 1 ? width - 4 : edge === 2 ? Math.random() * width : 4;
+              const spawnY =
+                edge === 0 ? 4 : edge === 1 ? Math.random() * height : edge === 2 ? height - 4 : Math.random() * height;
+              particles.push(createBaseParticle(spawnX, spawnY, 0.05));
+            }
+            continue;
+          }
+        }
+
+        if (mouse.x !== null && mouse.y !== null && p.state !== 'launching') {
+          const dx = p.x - mouse.x;
+          const dy = p.y - mouse.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < mouse.radius && dist > 0) {
+            const force = (mouse.radius - dist) / mouse.radius;
+            p.x += (dx / dist) * force * 2.5;
+            p.y += (dy / dist) * force * 2.5;
+          }
+        }
+      }
+
+      // 점 및 연결선 그리기
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (p.alpha <= 0.01) continue;
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`;
+        ctx.fill();
+
+        for (let j = i + 1; j < particles.length; j++) {
+          const p2 = particles[j];
+          if (p2.alpha <= 0.01) continue;
+
+          const dist = Math.hypot(p.x - p2.x, p.y - p2.y);
+          const maxDist = 125;
+          if (dist < maxDist) {
+            const pairAlpha = Math.min(p.alpha, p2.alpha) / 0.85;
+            ctx.beginPath();
+            ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - dist / maxDist) * 0.52 * pairAlpha})`;
+            ctx.lineWidth = 8;
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+          }
+        }
+
+        if (mouse.x !== null && mouse.y !== null) {
+          const dist = Math.hypot(p.x - mouse.x, p.y - mouse.y);
+          if (dist < mouse.radius) {
+            const mouseAlpha = p.alpha / 0.85;
+            ctx.beginPath();
+            ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - dist / mouse.radius) * 0.78 * mouseAlpha})`;
+            ctx.lineWidth = 8;
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(mouse.x, mouse.y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      animationFrameId = requestAnimationFrame(draw);
+    };
+
+    animationFrameId = requestAnimationFrame(draw);
+
+    return () => {
+      cancelAnimationFrame(animationFrameId);
+      window.removeEventListener('resize', syncSize);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('mouseout', handlePointerLeave);
+      window.removeEventListener('touchend', handlePointerLeave);
+    };
+  }, []);
+
+  // 포커스된 입력창을 키보드 바로 위 영역으로 끌어올림
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const handleFocusIn = (e) => {
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (!['INPUT', 'TEXTAREA'].includes(target.tagName)) return;
+
+      const bringIntoView = () => {
+        const containerRect = container.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        const bottomGap = 18;
+        const topGap = 14;
+
+        if (targetRect.bottom + bottomGap > containerRect.bottom) {
+          container.scrollBy({
+            top: targetRect.bottom + bottomGap - containerRect.bottom,
+            behavior: 'smooth',
+          });
+        } else if (targetRect.top - topGap < containerRect.top) {
+          container.scrollBy({
+            top: targetRect.top - topGap - containerRect.top,
+            behavior: 'smooth',
+          });
+        }
+      };
+
+      requestAnimationFrame(() => setTimeout(bringIntoView, 60));
+    };
+
+    container.addEventListener('focusin', handleFocusIn);
+    return () => container.removeEventListener('focusin', handleFocusIn);
+  }, [viewport.height, viewport.keyboardOpen]);
+
   const redirectToHome = () => {
-    const searchParams = window.location.search; // 예: "?debug=1"
+    const searchParams = window.location.search;
     window.location.href = `/home${searchParams}`;
   };
 
@@ -27,20 +309,43 @@ export default function LoginPage() {
     fetch('/api/auth/check', { credentials: 'include' })
       .then((res) => res.json())
       .then((data) => {
-        if (data.hasCookie) redirectToHome(); // 수정: 쿠키가 있어 홈으로 갈 때 파라미터 유지
+        if (data.hasCookie) redirectToHome();
       })
       .catch(() => {});
   }, []);
 
+  // 선택된 학교 기준으로 졸업년도 / 과목 자동완성 데이터 로드
+  useEffect(() => {
+    if (!selectedSchoolId) {
+      setDbGradYears([]);
+      setDbSubjects([]);
+      return;
+    }
+
+    if (role === 'STUDENT') {
+      fetch(`/api/auth/grad-years?schoolId=${encodeURIComponent(selectedSchoolId)}`)
+        .then((res) => res.json())
+        .then((data) => setDbGradYears(Array.isArray(data) ? data : []))
+        .catch(() => setDbGradYears([]));
+    } else {
+      fetch(`/api/auth/subjects?schoolId=${encodeURIComponent(selectedSchoolId)}`)
+        .then((res) => res.json())
+        .then((data) => setDbSubjects(Array.isArray(data) ? data : []))
+        .catch(() => setDbSubjects([]));
+    }
+  }, [role, selectedSchoolId]);
+
   const isOnlyConsonant = (text) => /^[ㄱ-ㅎ]+$/.test(text);
+
   const handleSchoolChange = (e) => {
     const value = e.target.value;
     setSchoolName(value);
+    setSelectedSchoolId(null);
 
     if (value.trim() && !isOnlyConsonant(value.trim())) {
       fetch(`/api/auth/schools/search?query=${encodeURIComponent(value)}`)
         .then((res) => res.json())
-        .then((data) => setSchoolOptions(data))
+        .then((data) => setSchoolOptions(Array.isArray(data) ? data : []))
         .catch(() => setSchoolOptions([]));
     } else {
       setSchoolOptions([]);
@@ -60,7 +365,7 @@ export default function LoginPage() {
       alert('롤링페이퍼 답장 알림을 받기 위해 알림 권한이 필요합니다.');
       await Notification.requestPermission();
     }
-    redirectToHome(); // 수정: 로그인 성공 후 홈으로 갈 때 파라미터 유지
+    redirectToHome();
   };
 
   const handleSubmit = async (e) => {
@@ -77,9 +382,10 @@ export default function LoginPage() {
       return;
     }
 
-    const payload = role === 'STUDENT' 
-      ? { role, schoolName, gradYear, name } 
-      : { role, schoolName, name, subject };
+    const payload =
+      role === 'STUDENT'
+        ? { role, schoolName, gradYear, name }
+        : { role, schoolName, name, subject };
 
     try {
       const res = await fetch('/api/auth/login', {
@@ -125,172 +431,318 @@ export default function LoginPage() {
     }
   };
 
+  const compact = viewport.keyboardOpen || viewport.height < 560;
+  const subjectOptions = buildSubjectOptions(dbSubjects);
+
+  const inputStyle = {
+    width: '100%',
+    boxSizing: 'border-box',
+    padding: compact ? '9px 12px' : '11px 14px',
+    borderRadius: '10px',
+    border: '1px solid rgba(255, 255, 255, 0.55)',
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    color: '#0f172a',
+    fontSize: '15px',
+    outline: 'none',
+    scrollMarginBottom: '20px',
+  };
+
   return (
-    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-      <div style={{ width: '360px', padding: '24px', border: '1px solid #ccc', borderRadius: '8px' }}>
-        
-        <div style={{ display: 'flex', marginBottom: '16px' }}>
-          <button 
-            type="button"
-            style={{ flex: 1, fontWeight: role === 'STUDENT' ? 'bold' : 'normal', padding: '8px' }}
-            onClick={() => setRole('STUDENT')}
+    <div
+      style={{
+        position: 'fixed',
+        top: `${viewport.offsetTop}px`,
+        left: 0,
+        right: 0,
+        height: `${viewport.height}px`,
+        background: 'linear-gradient(135deg, #7dd3fc 0%, #38bdf8 38%, #2563eb 100%)',
+        overflow: 'hidden',
+      }}
+    >
+      <canvas
+        ref={canvasRef}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          zIndex: 0,
+          pointerEvents: 'none',
+        }}
+      />
+
+      <div
+        ref={scrollContainerRef}
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          width: '100%',
+          height: '100%',
+          overflowY: viewport.keyboardOpen ? 'auto' : 'hidden',
+          WebkitOverflowScrolling: 'touch',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: viewport.keyboardOpen ? 'flex-start' : 'center',
+          padding: compact ? '12px 16px 28px' : '16px',
+          boxSizing: 'border-box',
+        }}
+      >
+        <div
+          ref={cardRef}
+          style={{
+            width: '100%',
+            maxWidth: '400px',
+            padding: compact ? '16px 18px' : '24px 22px',
+            borderRadius: '18px',
+            background: 'rgba(255, 255, 255, 0.22)',
+            backdropFilter: 'blur(14px)',
+            WebkitBackdropFilter: 'blur(14px)',
+            border: '1px solid rgba(255, 255, 255, 0.42)',
+            boxShadow: '0 12px 32px rgba(15, 23, 42, 0.18)',
+            boxSizing: 'border-box',
+            flexShrink: 0,
+          }}
+        >
+          <h1
+            style={{
+              margin: compact ? '0 0 8px 0' : '0 0 16px 0',
+              textAlign: 'center',
+              color: '#000000',
+              fontSize: compact ? '20px' : 'clamp(24px, 3.2vw, 28px)',
+              fontWeight: '700',
+              letterSpacing: '0.5px',
+              textShadow: '0 0 14px #FFF9C4, 0 0 26px #FEF9E7',
+            }}
           >
-            졸업생
-          </button>
-          <button 
-            type="button"
-            style={{ flex: 1, fontWeight: role === 'TEACHER' ? 'bold' : 'normal', padding: '8px' }}
-            onClick={() => setRole('TEACHER')}
+            Letters
+          </h1>
+
+          <div
+            style={{
+              display: 'flex',
+              marginBottom: compact ? '10px' : '14px',
+              background: 'rgba(255, 255, 255, 0.2)',
+              borderRadius: '10px',
+              padding: '4px',
+              gap: '4px',
+            }}
           >
-            선생님
-          </button>
+            <button
+              type="button"
+              style={{
+                flex: 1,
+                padding: compact ? '7px' : '9px',
+                border: 'none',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                fontWeight: role === 'STUDENT' ? '700' : '500',
+                background: role === 'STUDENT' ? '#ffffff' : 'transparent',
+                color: role === 'STUDENT' ? '#1d4ed8' : '#ffffff',
+              }}
+              onClick={() => setRole('STUDENT')}
+            >
+              졸업생/재학생
+            </button>
+            <button
+              type="button"
+              style={{
+                flex: 1,
+                padding: compact ? '7px' : '9px',
+                border: 'none',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                fontWeight: role === 'TEACHER' ? '700' : '500',
+                background: role === 'TEACHER' ? '#ffffff' : 'transparent',
+                color: role === 'TEACHER' ? '#1d4ed8' : '#ffffff',
+              }}
+              onClick={() => setRole('TEACHER')}
+            >
+              선생님
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit}>
+            {role === 'STUDENT' ? (
+              <>
+                <div style={{ marginBottom: compact ? '8px' : '10px' }}>
+                  <AutocompleteInput
+                    placeholder="학교명"
+                    value={schoolName}
+                    onChange={handleSchoolChange}
+                    options={schoolOptions.map((item) => ({
+                      id: item.id,
+                      label: item.name,
+                    }))}
+                    filterMode="none"
+                    onSelectOption={(opt) => {
+                      setSchoolName(opt.label);
+                      setSelectedSchoolId(opt.id);
+                      setSchoolOptions([]);
+                      if (gradYearRef.current) gradYearRef.current.focus();
+                    }}
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+
+                <div style={{ marginBottom: compact ? '8px' : '10px' }}>
+                  <AutocompleteInput
+                    inputRef={gradYearRef}
+                    inputMode="numeric"
+                    maxLength={4}
+                    placeholder="졸업년도 4자리"
+                    value={gradYear}
+                    onChange={handleGradYearChange}
+                    options={dbGradYears}
+                    filterMode="prefix"
+                    onSelectOption={(opt) => {
+                      const yearStr = String(opt.label).replace(/[^0-9]/g, '').slice(0, 4);
+                      setGradYear(yearStr);
+                      if (yearStr.length === 4 && studentNameRef.current) {
+                        studentNameRef.current.focus();
+                      }
+                    }}
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+
+                <div style={{ marginBottom: compact ? '8px' : '10px' }}>
+                  <input
+                    ref={studentNameRef}
+                    type="text"
+                    placeholder="성명"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div style={{ marginBottom: compact ? '8px' : '10px' }}>
+                  <AutocompleteInput
+                    placeholder="기관/학교명"
+                    value={schoolName}
+                    onChange={handleSchoolChange}
+                    options={schoolOptions.map((item) => ({
+                      id: item.id,
+                      label: item.name,
+                    }))}
+                    filterMode="none"
+                    onSelectOption={(opt) => {
+                      setSchoolName(opt.label);
+                      setSelectedSchoolId(opt.id);
+                      setSchoolOptions([]);
+                      if (teacherNameRef.current) teacherNameRef.current.focus();
+                    }}
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+
+                <div style={{ marginBottom: compact ? '8px' : '10px' }}>
+                  <input
+                    ref={teacherNameRef}
+                    type="text"
+                    placeholder="성명"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+
+                <div style={{ marginBottom: compact ? '8px' : '10px' }}>
+                  <AutocompleteInput
+                    placeholder="과목"
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    options={subjectOptions}
+                    filterMode="includes"
+                    onSelectOption={(opt) => setSubject(opt.label)}
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+              </>
+            )}
+
+            <button
+              ref={submitBtnRef}
+              type="submit"
+              style={{
+                width: '100%',
+                padding: compact ? '10px' : '12px',
+                marginTop: '4px',
+                borderRadius: '10px',
+                border: 'none',
+                background: '#1d4ed8',
+                color: '#ffffff',
+                fontSize: '15px',
+                fontWeight: '700',
+                cursor: 'pointer',
+              }}
+            >
+              로그인 / 가입
+            </button>
+          </form>
         </div>
-
-        <form onSubmit={handleSubmit}>
-          {role === 'STUDENT' ? (
-            <>
-              <div style={{ position: 'relative', marginBottom: '10px' }}>
-                <input
-                  type="text"
-                  placeholder="학교명"
-                  value={schoolName}
-                  onChange={handleSchoolChange}
-                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px' }}
-                  required
-                />
-                {schoolOptions.length > 0 && (
-                  <ul style={{
-                    position: 'absolute', top: '100%', left: 0, right: 0,
-                    background: '#fff', border: '1px solid #ccc', listStyle: 'none',
-                    margin: 0, padding: 0, maxHeight: '120px', overflowY: 'auto', zIndex: 10
-                  }}>
-                    {schoolOptions.map((item) => (
-                      <li 
-                        key={item.id} 
-                        style={{ padding: '8px', cursor: 'pointer', borderBottom: '1px solid #eee' }}
-                        onClick={() => {
-                          setSchoolName(item.name);
-                          setSchoolOptions([]);
-                          if (gradYearRef.current) gradYearRef.current.focus();
-                        }}
-                      >
-                        {item.name}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div style={{ marginBottom: '10px' }}>
-                <input
-                  ref={gradYearRef}
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="졸업년도 4자리"
-                  maxLength={4}
-                  value={gradYear}
-                  onChange={handleGradYearChange}
-                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px' }}
-                  required
-                />
-              </div>
-
-              <div style={{ marginBottom: '10px' }}>
-                <input
-                  ref={studentNameRef}
-                  type="text"
-                  placeholder="성명"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px' }}
-                  required
-                />
-              </div>
-            </>
-          ) : (
-            <>
-              <div style={{ position: 'relative', marginBottom: '10px' }}>
-                <input
-                  type="text"
-                  placeholder="기관/학교명"
-                  value={schoolName}
-                  onChange={handleSchoolChange}
-                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px' }}
-                  required
-                />
-                {schoolOptions.length > 0 && (
-                  <ul style={{
-                    position: 'absolute', top: '100%', left: 0, right: 0,
-                    background: '#fff', border: '1px solid #ccc', listStyle: 'none',
-                    margin: 0, padding: 0, maxHeight: '120px', overflowY: 'auto', zIndex: 10
-                  }}>
-                    {schoolOptions.map((item) => (
-                      <li 
-                        key={item.id} 
-                        style={{ padding: '8px', cursor: 'pointer', borderBottom: '1px solid #eee' }}
-                        onClick={() => {
-                          setSchoolName(item.name);
-                          setSchoolOptions([]);
-                          if (teacherNameRef.current) teacherNameRef.current.focus();
-                        }}
-                      >
-                        {item.name}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div style={{ marginBottom: '10px' }}>
-                <input
-                  ref={teacherNameRef}
-                  type="text"
-                  placeholder="성명"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px' }}
-                  required
-                />
-              </div>
-
-              <div style={{ marginBottom: '10px' }}>
-                <input
-                  type="text"
-                  placeholder="과목"
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px' }}
-                  required
-                />
-              </div>
-            </>
-          )}
-
-          <button 
-            ref={submitBtnRef}
-            type="submit" 
-            style={{ width: '100%', padding: '10px', marginTop: '10px', cursor: 'pointer' }}
-          >
-            로그인 / 가입
-          </button>
-        </form>
       </div>
 
       {showTerms && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 100
-        }}>
-          <div style={{ background: '#fff', padding: '24px', width: '320px', borderRadius: '8px' }}>
-            <h3 style={{ marginTop: 0 }}>이용약관 동의</h3>
-            <textarea 
-              value={termsContent} 
-              readOnly 
-              style={{ width: '100%', height: '150px', boxSizing: 'border-box', resize: 'none' }} 
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 100,
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              background: '#fff',
+              color: '#0f172a',
+              padding: '22px',
+              width: '100%',
+              maxWidth: '340px',
+              borderRadius: '14px',
+            }}
+          >
+            <h3 style={{ marginTop: 0, marginBottom: '10px' }}>이용약관 동의</h3>
+            <textarea
+              value={termsContent}
+              readOnly
+              style={{
+                width: '100%',
+                height: '150px',
+                boxSizing: 'border-box',
+                resize: 'none',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                padding: '10px',
+                fontSize: '13px',
+              }}
             />
-            <button 
-              onClick={handleAgreeTerms} 
-              style={{ width: '100%', padding: '10px', marginTop: '12px', cursor: 'pointer' }}
+            <button
+              onClick={handleAgreeTerms}
+              style={{
+                width: '100%',
+                padding: '10px',
+                marginTop: '10px',
+                borderRadius: '8px',
+                border: 'none',
+                background: '#2563eb',
+                color: '#fff',
+                fontWeight: '700',
+                cursor: 'pointer',
+              }}
             >
               동의
             </button>
@@ -300,3 +752,4 @@ export default function LoginPage() {
     </div>
   );
 }
+

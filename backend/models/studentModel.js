@@ -16,6 +16,22 @@ class StudentModel {
     );
     return result.rows[0];
   }
+
+  static async getDistinctGradYearsBySchool(schoolId) {
+    const result = await pool.query(
+      `
+      SELECT DISTINCT grad_year
+      FROM students
+      WHERE school_id = $1
+        AND grad_year IS NOT NULL
+      ORDER BY grad_year DESC
+      LIMIT 50
+      `,
+      [schoolId]
+    );
+    return result.rows.map((row) => row.grad_year);
+  }
 }
 
 module.exports = StudentModel;
+

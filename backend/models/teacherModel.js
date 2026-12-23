@@ -37,6 +37,24 @@ class TeacherModel {
       client.release();
     }
   }
+
+  static async getDistinctSubjectsBySchool(schoolId) {
+    const result = await pool.query(
+      `
+      SELECT DISTINCT t.subject
+      FROM teachers t
+      JOIN teacher_schools ts ON t.id = ts.teacher_id
+      WHERE ts.school_id = $1
+        AND t.subject IS NOT NULL
+        AND btrim(t.subject) <> ''
+      ORDER BY t.subject ASC
+      LIMIT 100
+      `,
+      [schoolId]
+    );
+    return result.rows.map((row) => row.subject);
+  }
 }
 
 module.exports = TeacherModel;
+

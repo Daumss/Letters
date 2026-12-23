@@ -112,3 +112,62 @@ exports.consent = async (req, res) => {
     res.status(500).json({ error: '회원가입 처리 실패' });
   }
 };
+
+//로그아웃 처리
+exports.logout = (req, res) => {
+  try {
+    // 1. user_session 쿠키 삭제
+    res.clearCookie('user_session', { httpOnly: true });
+
+    // 2. 세션이 존재하는 경우 세션 파괴
+    if (req.session) {
+      req.session.destroy(() => {});
+    }
+
+    res.json({ status: 'SUCCESS' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: '로그아웃 처리 실패' });
+  }
+};
+
+const parseSchoolId = (raw) => {
+  const id = Number(raw);
+  return Number.isInteger(id) && id > 0 ? id : null;
+};
+
+exports.getGradYears = async (req, res) => {
+  try {
+    let schoolId = parseSchoolId(req.query.schoolId);
+    if (!schoolId && req.query.schoolName) {
+      const school = await SchoolModel.findByName(String(req.query.schoolName).trim());
+      schoolId = school ? school.id : null;
+    }
+    if (!schoolId) return res.json([]);
+
+    const years = await StudentModel.getDistinctGradYearsBySchool(schoolId);
+    res.json(years);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: '졸업년도 조회 실패' });
+  }
+};
+
+exports.getSubjects = async (req, res) => {
+  try {
+    let schoolId = parseSchoolId(req.query.schoolId);
+    if (!schoolId && req.query.schoolName) {
+      const school = await SchoolModel.findByName(String(req.query.schoolName).trim());
+      schoolId = school ? school.id : null;
+    }
+    if (!schoolId) return res.json([]);
+
+    const subjects = await TeacherModel.getDistinctSubjectsBySchool(schoolId);
+    res.json(subjects);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: '과목 조회 실패' });
+  }
+};
+
+

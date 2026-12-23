@@ -1,0 +1,421 @@
+--
+-- PostgreSQL database dump
+--
+
+\restrict 7lNb86FozBjBiQzYYqrM0QDiV6ZOG5VTJITp8MSsaJbDhSLY8r4whDHi31LsCrq
+
+-- Dumped from database version 18.7
+-- Dumped by pg_dump version 18.7
+
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: invitations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.invitations (
+    id smallint NOT NULL,
+    school_id smallint NOT NULL,
+    student_id smallint,
+    invited_from smallint,
+    is_rejected boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
+);
+
+
+--
+-- Name: invitations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.invitations_id_seq
+    AS smallint
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: invitations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.invitations_id_seq OWNED BY public.invitations.id;
+
+
+--
+-- Name: letter_recipients; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.letter_recipients (
+    letter_id integer NOT NULL,
+    recipient_id integer NOT NULL,
+    recipient_name character varying(17) NOT NULL,
+    is_student boolean NOT NULL
+);
+
+
+--
+-- Name: letters; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.letters (
+    id integer NOT NULL,
+    sender_id integer,
+    sender_name character varying(17) NOT NULL,
+    is_student boolean NOT NULL,
+    sender_school_id smallint NOT NULL,
+    sender_school_name character varying(22),
+    sender_graduation_year smallint,
+    title text,
+    contents text NOT NULL,
+    media text[],
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
+);
+
+
+--
+-- Name: letters_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.letters_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: letters_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.letters_id_seq OWNED BY public.letters.id;
+
+
+--
+-- Name: schools; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.schools (
+    id smallint NOT NULL,
+    name character varying(22) NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
+);
+
+
+--
+-- Name: schools_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.schools_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: schools_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.schools_id_seq OWNED BY public.schools.id;
+
+
+--
+-- Name: students; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.students (
+    id integer NOT NULL,
+    school_id smallint NOT NULL,
+    grad_year smallint NOT NULL,
+    name character varying(17) NOT NULL,
+    photo_url text,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+    terms timestamp with time zone
+);
+
+
+--
+-- Name: students_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.students_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: students_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.students_id_seq OWNED BY public.students.id;
+
+
+--
+-- Name: teacher_schools; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.teacher_schools (
+    teacher_id integer NOT NULL,
+    school_id smallint NOT NULL
+);
+
+
+--
+-- Name: teachers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.teachers (
+    id integer NOT NULL,
+    name character varying(17) NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+    subject character varying(20),
+    terms timestamp with time zone
+);
+
+
+--
+-- Name: teachers_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.teachers_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: teachers_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.teachers_id_seq OWNED BY public.teachers.id;
+
+
+--
+-- Name: invitations id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitations ALTER COLUMN id SET DEFAULT nextval('public.invitations_id_seq'::regclass);
+
+
+--
+-- Name: letters id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.letters ALTER COLUMN id SET DEFAULT nextval('public.letters_id_seq'::regclass);
+
+
+--
+-- Name: schools id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.schools ALTER COLUMN id SET DEFAULT nextval('public.schools_id_seq'::regclass);
+
+
+--
+-- Name: students id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.students ALTER COLUMN id SET DEFAULT nextval('public.students_id_seq'::regclass);
+
+
+--
+-- Name: teachers id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.teachers ALTER COLUMN id SET DEFAULT nextval('public.teachers_id_seq'::regclass);
+
+
+--
+-- Name: invitations invitations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT invitations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: letter_recipients letter_recipients_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.letter_recipients
+    ADD CONSTRAINT letter_recipients_pkey PRIMARY KEY (letter_id, recipient_id);
+
+
+--
+-- Name: letters letters_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.letters
+    ADD CONSTRAINT letters_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: schools schools_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.schools
+    ADD CONSTRAINT schools_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: students students_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.students
+    ADD CONSTRAINT students_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: teacher_schools teacher_schools_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.teacher_schools
+    ADD CONSTRAINT teacher_schools_pkey PRIMARY KEY (teacher_id, school_id);
+
+
+--
+-- Name: teachers teachers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.teachers
+    ADD CONSTRAINT teachers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: idx_invitations_school_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_invitations_school_id ON public.invitations USING btree (school_id);
+
+
+--
+-- Name: idx_letter_recipients_recipient_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_letter_recipients_recipient_id ON public.letter_recipients USING btree (recipient_id);
+
+
+--
+-- Name: idx_letters_sender_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_letters_sender_id ON public.letters USING btree (sender_id);
+
+
+--
+-- Name: idx_schools_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_schools_name ON public.schools USING btree (name);
+
+
+--
+-- Name: idx_students_sort; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_students_sort ON public.students USING btree (school_id, grad_year, name);
+
+
+--
+-- Name: idx_teacher_schools_school_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_teacher_schools_school_id ON public.teacher_schools USING btree (school_id);
+
+
+--
+-- Name: idx_teachers_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_teachers_name ON public.teachers USING btree (name);
+
+
+--
+-- Name: invitations invitations_invited_from_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT invitations_invited_from_fkey FOREIGN KEY (invited_from) REFERENCES public.students(id) ON DELETE CASCADE;
+
+
+--
+-- Name: invitations invitations_school_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT invitations_school_id_fkey FOREIGN KEY (school_id) REFERENCES public.schools(id) ON DELETE CASCADE;
+
+
+--
+-- Name: invitations invitations_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT invitations_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.students(id) ON DELETE SET NULL;
+
+
+--
+-- Name: letter_recipients letter_recipients_letter_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.letter_recipients
+    ADD CONSTRAINT letter_recipients_letter_id_fkey FOREIGN KEY (letter_id) REFERENCES public.letters(id) ON DELETE CASCADE;
+
+
+--
+-- Name: students students_school_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.students
+    ADD CONSTRAINT students_school_id_fkey FOREIGN KEY (school_id) REFERENCES public.schools(id) ON DELETE CASCADE;
+
+
+--
+-- Name: teacher_schools teacher_schools_school_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.teacher_schools
+    ADD CONSTRAINT teacher_schools_school_id_fkey FOREIGN KEY (school_id) REFERENCES public.schools(id) ON DELETE CASCADE;
+
+
+--
+-- Name: teacher_schools teacher_schools_teacher_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.teacher_schools
+    ADD CONSTRAINT teacher_schools_teacher_id_fkey FOREIGN KEY (teacher_id) REFERENCES public.teachers(id) ON DELETE CASCADE;
+
+
+--
+-- PostgreSQL database dump complete
+--
+
+\unrestrict 7lNb86FozBjBiQzYYqrM0QDiV6ZOG5VTJITp8MSsaJbDhSLY8r4whDHi31LsCrq
+
