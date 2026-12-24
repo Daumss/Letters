@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 7lNb86FozBjBiQzYYqrM0QDiV6ZOG5VTJITp8MSsaJbDhSLY8r4whDHi31LsCrq
+\restrict 3VcftxqFTFkjEJW5h723dwqaZWjOoICNxTXHUIPfKrU8GUAMdAXOI6Pqnrw9lfU
 
 -- Dumped from database version 18.7
 -- Dumped by pg_dump version 18.7
@@ -58,6 +58,33 @@ ALTER SEQUENCE public.invitations_id_seq OWNED BY public.invitations.id;
 
 
 --
+-- Name: letter_edits; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.letter_edits (
+    id integer NOT NULL,
+    letter_id integer NOT NULL,
+    edited_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    title text,
+    contents text NOT NULL
+);
+
+
+--
+-- Name: letter_edits_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.letter_edits ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.letter_edits_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: letter_recipients; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -84,7 +111,10 @@ CREATE TABLE public.letters (
     title text,
     contents text NOT NULL,
     media text[],
-    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+    reply_to integer,
+    is_school_letter boolean DEFAULT false NOT NULL,
+    deleted_edit_history boolean DEFAULT false NOT NULL
 );
 
 
@@ -109,13 +139,44 @@ ALTER SEQUENCE public.letters_id_seq OWNED BY public.letters.id;
 
 
 --
+-- Name: push_subscriptions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.push_subscriptions (
+    id integer NOT NULL,
+    user_role character varying(8) NOT NULL,
+    user_id integer NOT NULL,
+    endpoint text NOT NULL,
+    p256dh text NOT NULL,
+    auth text NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: push_subscriptions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.push_subscriptions ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.push_subscriptions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: schools; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.schools (
     id smallint NOT NULL,
     name character varying(22) NOT NULL,
-    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+    icon text,
+    admin_settings jsonb DEFAULT '{}'::jsonb
 );
 
 
@@ -150,7 +211,9 @@ CREATE TABLE public.students (
     name character varying(17) NOT NULL,
     photo_url text,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    terms timestamp with time zone
+    terms timestamp with time zone,
+    is_admin boolean DEFAULT false NOT NULL,
+    photo_blob bytea
 );
 
 
@@ -193,7 +256,9 @@ CREATE TABLE public.teachers (
     name character varying(17) NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
     subject character varying(20),
-    terms timestamp with time zone
+    terms timestamp with time zone,
+    photo_url text,
+    photo_blob bytea
 );
 
 
@@ -261,11 +326,19 @@ ALTER TABLE ONLY public.invitations
 
 
 --
+-- Name: letter_edits letter_edits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.letter_edits
+    ADD CONSTRAINT letter_edits_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: letter_recipients letter_recipients_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.letter_recipients
-    ADD CONSTRAINT letter_recipients_pkey PRIMARY KEY (letter_id, recipient_id);
+    ADD CONSTRAINT letter_recipients_pkey PRIMARY KEY (letter_id, recipient_id, is_student);
 
 
 --
@@ -274,6 +347,22 @@ ALTER TABLE ONLY public.letter_recipients
 
 ALTER TABLE ONLY public.letters
     ADD CONSTRAINT letters_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: push_subscriptions push_subscriptions_endpoint_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.push_subscriptions
+    ADD CONSTRAINT push_subscriptions_endpoint_key UNIQUE (endpoint);
+
+
+--
+-- Name: push_subscriptions push_subscriptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.push_subscriptions
+    ADD CONSTRAINT push_subscriptions_pkey PRIMARY KEY (id);
 
 
 --
@@ -382,11 +471,27 @@ ALTER TABLE ONLY public.invitations
 
 
 --
+-- Name: letter_edits letter_edits_letter_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.letter_edits
+    ADD CONSTRAINT letter_edits_letter_id_fkey FOREIGN KEY (letter_id) REFERENCES public.letters(id) ON DELETE CASCADE;
+
+
+--
 -- Name: letter_recipients letter_recipients_letter_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.letter_recipients
     ADD CONSTRAINT letter_recipients_letter_id_fkey FOREIGN KEY (letter_id) REFERENCES public.letters(id) ON DELETE CASCADE;
+
+
+--
+-- Name: letters letters_reply_to_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.letters
+    ADD CONSTRAINT letters_reply_to_fkey FOREIGN KEY (reply_to) REFERENCES public.letters(id) ON DELETE SET NULL;
 
 
 --
@@ -417,5 +522,5 @@ ALTER TABLE ONLY public.teacher_schools
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 7lNb86FozBjBiQzYYqrM0QDiV6ZOG5VTJITp8MSsaJbDhSLY8r4whDHi31LsCrq
+\unrestrict 3VcftxqFTFkjEJW5h723dwqaZWjOoICNxTXHUIPfKrU8GUAMdAXOI6Pqnrw9lfU
 

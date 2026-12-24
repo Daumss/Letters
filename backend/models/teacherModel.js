@@ -3,12 +3,20 @@ const pool = require('../config/db');
 class TeacherModel {
   static async findTeacher(schoolId, name, subject) {
     const query = `
-      SELECT t.id, t.name, t.subject 
+      SELECT t.id, t.name, t.subject, t.terms
       FROM teachers t
       JOIN teacher_schools ts ON t.id = ts.teacher_id
       WHERE ts.school_id = $1 AND t.name = $2 AND t.subject = $3
     `;
     const result = await pool.query(query, [schoolId, name, subject]);
+    return result.rows[0];
+  }
+
+  static async setTerms(id) {
+    const result = await pool.query(
+      'UPDATE teachers SET terms = NOW() WHERE id = $1 RETURNING id',
+      [id]
+    );
     return result.rows[0];
   }
 

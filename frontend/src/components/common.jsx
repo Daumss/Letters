@@ -10,6 +10,40 @@ export default function Common({ user, children }) {
   const [prevScrollPos, setPrevScrollPos] = useState(0);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
+  const [me, setMe] = useState(null);
+  const [iconError, setIconError] = useState(false);
+  const [iconVersion, setIconVersion] = useState(0);
+
+  const loadMe = async () => {
+    try {
+      const res = await fetch('/api/me', { credentials: 'include' });
+      if (res.ok) setMe(await res.json());
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (user) loadMe();
+  }, [user]);
+
+  useEffect(() => {
+    if (dropdownOpen) loadMe();
+  }, [dropdownOpen]);
+
+  useEffect(() => {
+    const handleProfileUpdated = () => loadMe();
+    const handleIconUpdated = () => {
+      setIconError(false);
+      setIconVersion(Date.now());
+    };
+    window.addEventListener('profile-updated', handleProfileUpdated);
+    window.addEventListener('school-icon-updated', handleIconUpdated);
+    return () => {
+      window.removeEventListener('profile-updated', handleProfileUpdated);
+      window.removeEventListener('school-icon-updated', handleIconUpdated);
+    };
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -60,19 +94,30 @@ export default function Common({ user, children }) {
       {/* 1. 공통 반응형 네비게이션 바 */}
       <nav className={`nav-bar ${visible ? 'nav-visible' : 'nav-hidden'}`}>
         <div className="nav-container">
-          {/* PC 상단바 전용: 왼쪽 끝 파비콘 로고 (누르면 /home 이동, 디버그 유지) */}
-          <button 
-            className="nav-brand" 
-            onClick={() => navigate(`/home${window.location.search}`)} 
-            title="홈으로 이동"
-          >
-            <img src="/favicon.png" alt="Favicon" className="nav-favicon" />
-          </button>
+          {/* PC 상단바 전용: 왼쪽 끝 파비콘 로고 + 학교 아이콘 (누르면 /home 이동, 디버그 유지) */}
+          <div className="nav-brand-group">
+            <button 
+              className="nav-brand" 
+              onClick={() => navigate(`/home${window.location.search}`)} 
+              title="홈으로 이동"
+            >
+              <img src="/favicon.png" alt="Favicon" className="nav-favicon" />
+            </button>
+            {user?.schoolId && !iconError && (
+              <img
+                key={`${user.schoolId}-${iconVersion}`}
+                src={`/api/me/schools/${user.schoolId}/icon${iconVersion ? `?v=${iconVersion}` : ''}`}
+                alt="학교 아이콘"
+                className="nav-school-icon"
+                onError={() => setIconError(true)}
+              />
+            )}
+          </div>
 
           {/* 기존 메뉴 아이콘 영역 */}
           <div className="nav-menu-group">
             {/* 편지 로고 */}
-            <button className="nav-item" onClick={() => alert('편지 작성 기능 준비 중입니다.')} title="편지 작성">
+            <button className="nav-item" onClick={() => navigate(`/letters${window.location.search}`)} title="편지">
               <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
                 <polyline points="22,6 12,13 2,6" />
@@ -80,16 +125,31 @@ export default function Common({ user, children }) {
               <span className="nav-label">편지</span>
             </button>
 
-            {/* 사람들 로고 */}
-            <button className="nav-item" onClick={() => alert('사람 목록 기능 준비 중입니다.')} title="사람 목록">
-              <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-              <span className="nav-label">목록</span>
-            </button>
+            {/* 사람들 로고 (선생님에게는 숨김) */}
+            {user?.role !== 'TEACHER' && (
+              <button className="nav-item" onClick={() => navigate(`/people${window.location.search}`)} title="사람 목록">
+                <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+                <span className="nav-label">목록</span>
+              </button>
+            )}
+
+            {/* 학교 관리자 메뉴 */}
+            {user?.isAdmin && (
+              <button className="nav-item" onClick={() => navigate(`/admin${window.location.search}`)} title="관리">
+                <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M3 21h18" />
+                  <path d="M5 21V7l7-4 7 4v14" />
+                  <path d="M9 21v-6h6v6" />
+                  <path d="M9 10h.01M15 10h.01M12 10h.01" />
+                </svg>
+                <span className="nav-label">관리</span>
+              </button>
+            )}
 
             {/* 계정 로고 & 드롭다운 */}
             <div className="nav-item-wrapper" ref={dropdownRef}>
@@ -103,12 +163,29 @@ export default function Common({ user, children }) {
 
               {dropdownOpen && (
                 <div className="dropdown-menu">
-                  <button className="dropdown-item" onClick={() => { setDropdownOpen(false); alert('내 정보 페이지 준비 중'); }}>
+                  {/* 프로필 박스 */}
+                  <div className="dropdown-profile">
+                    {me?.photo ? (
+                      <img className="dropdown-profile-photo" src={`data:image/webp;base64,${me.photo}`} alt="프로필 사진" />
+                    ) : (
+                      <div className="dropdown-profile-photo placeholder">{user?.name?.slice(0, 1) || '?'}</div>
+                    )}
+                    <div className="dropdown-profile-info">
+                      <div className="dropdown-profile-name">{me?.name || user?.name || '사용자'}</div>
+                      <div className="dropdown-profile-role">
+                        {user?.role === 'TEACHER' ? '선생님' : '학생'}
+                        {me?.schoolName ? ` · ${me.schoolName}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="dropdown-divider" />
+
+                  <button className="dropdown-item" onClick={() => { setDropdownOpen(false); navigate('/profile'); }}>
                     내 정보
                   </button>
 
                   {user?.isAdmin && (
-                    <button className="dropdown-item" onClick={() => { setDropdownOpen(false); alert('관리자 페이지 준비 중'); }}>
+                    <button className="dropdown-item" onClick={() => { setDropdownOpen(false); navigate('/admin'); }}>
                       관리
                     </button>
                   )}

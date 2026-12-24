@@ -10,6 +10,11 @@ import './styles/layout.css';
 import LoginPage from '../pages/LoginPage';
 import InvitationPage from '../pages/InvitationPage';
 import HomePage from '../pages/HomePage';
+import ProfilePage from '../pages/ProfilePage';
+import PeoplePage from '../pages/PeoplePage';
+import LettersPage from '../pages/LettersPage';
+import ComposePage from '../pages/ComposePage';
+import AdminPage from '../pages/AdminPage';
 
 // 에러 발생 시 노출할 Fallback 컴포넌트
 function ErrorFallback({ error, resetErrorBoundary }) {
@@ -48,10 +53,16 @@ function RootApp() {
     <BrowserRouter>
       <ErrorBoundary FallbackComponent={ErrorFallback}>
         <Routes>
-	  <Route path="/" element={<LoginPage />} />
+          <Route path="/" element={<LoginPage />} />
           <Route path="/login" element={<LoginPage />} />
-	  <Route path="/invitation" element={<InvitationPage />} />
+          <Route path="/invitation" element={<InvitationPage />} />
           <Route path="/home" element={<HomePage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/people" element={<PeoplePage />} />
+          <Route path="/letters" element={<LettersPage />} />
+          <Route path="/letters/:id" element={<LettersPage />} />
+          <Route path="/compose" element={<ComposePage />} />
+          <Route path="/admin" element={<AdminPage />} />
 
           {/* 예외 경로 리다이렉트 */}
           <Route path="*" element={<Navigate to="/" replace />} />

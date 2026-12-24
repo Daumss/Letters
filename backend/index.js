@@ -4,12 +4,22 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const session = require('express-session');
 const pool = require('./config/db');
+const { requireAuth, requireAdmin } = require('./bridge/auth');
 const authRoutes = require('./routes/authRoutes');
 const invitationRoutes = require('./routes/invitationRoutes');
+const meRoutes = require('./routes/meRoutes');
+const letterRoutes = require('./routes/letterRoutes');
+const peopleRoutes = require('./routes/peopleRoutes');
+const adminRoutes = require('./routes/adminRoutes');
+const pushRoutes = require('./routes/pushRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const COOKIE_SECRET = process.env.COOKIE_SECRET || 'fallback_secret_key';
+const COOKIE_SECRET = process.env.COOKIE_SECRET;
+if (!COOKIE_SECRET) {
+  console.error('COOKIE_SECRET 환경변수가 필요합니다. backend/.env.example을 참고하세요.');
+  process.exit(1);
+}
 
 app.use(express.json());
 app.use(cookieParser(COOKIE_SECRET));
@@ -26,6 +36,11 @@ app.use(session({
 // 라우트 등록
 app.use('/api/auth', authRoutes);
 app.use('/api/invitations', invitationRoutes);
+app.use('/api/me', requireAuth, meRoutes);
+app.use('/api/letters', requireAuth, letterRoutes);
+app.use('/api/people', requireAuth, peopleRoutes);
+app.use('/api/admin', requireAuth, requireAdmin, adminRoutes);
+app.use('/api/push', requireAuth, pushRoutes);
 
 // 앱 리슨을 1번만 수행하고 변수에 할당
 const server = app.listen(PORT, () => {

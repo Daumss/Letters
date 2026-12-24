@@ -34,6 +34,30 @@ class InvitationModel {
     );
     return result.rows[0];
   }
+
+  static async setStudentId(id, studentId) {
+    const result = await pool.query(
+      'UPDATE invitations SET student_id = $1 WHERE id = $2 RETURNING *',
+      [studentId, id]
+    );
+    return result.rows[0];
+  }
+
+  static async create(schoolId, invitedFrom) {
+    const result = await pool.query(
+      'INSERT INTO invitations (school_id, invited_from) VALUES ($1, $2) RETURNING id',
+      [schoolId, invitedFrom]
+    );
+    return result.rows[0];
+  }
+
+  static async findOwn(id, studentId) {
+    const result = await pool.query(
+      'SELECT id FROM invitations WHERE id = $1 AND student_id = $2',
+      [id, studentId]
+    );
+    return result.rows[0];
+  }
 }
 
 module.exports = InvitationModel;

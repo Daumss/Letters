@@ -42,7 +42,7 @@ exports.rejectInvitation = async (req, res) => {
   }
 };
 
-// 초대장 수락 (약관 동의 시각 설정 + 회원가입/로그인 + 초대장 DB 삭제 + 쿠키 발급)
+// 초대장 수락 (약관 동의 시각 설정 + 회원가입/로그인 + 초대장 연결 유지 + 쿠키 발급)
 exports.acceptInvitation = async (req, res) => {
   const { id } = req.params;
   const { role, schoolName, gradYear, name, subject } = req.body;
@@ -66,20 +66,23 @@ exports.acceptInvitation = async (req, res) => {
 
       let student = await StudentModel.findStudent(schoolId, gradYear, name);
       if (!student) {
-        student = await StudentModel.createStudent(schoolId, gradYear, name);
+        const isFirst = (await StudentModel.countBySchool(schoolId)) === 0;
+        student = await StudentModel.createStudent(schoolId, gradYear, name, isFirst);
+      } else if (!student.terms) {
+        await StudentModel.setTerms(student.id);
       }
+      await InvitationModel.setStudentId(id, student.id);
       sessionValue = `student_${student.id}`;
 
     } else {
-      let teacher = await TeacherModel.findTeacher(name, subject);
+      let teacher = await TeacherModel.findTeacher(invitation.school_id, name, subject);
       if (!teacher) {
-        teacher = await TeacherModel.createTeacher(name, subject);
+        teacher = await TeacherModel.createTeacher(invitation.school_id, name, subject);
+      } else if (!teacher.terms) {
+        await TeacherModel.setTerms(teacher.id);
       }
       sessionValue = `teacher_${teacher.id}`;
     }
-
-    // 약관 동의 및 회원 생성 완료 후 초대장 테이블에서 해당 행 삭제
-    await InvitationModel.deleteInvitation(id);
 
     // 로그인 쿠키 설정
     res.cookie('user_session', sessionValue, { httpOnly: true, maxAge: TEN_YEARS_MS });

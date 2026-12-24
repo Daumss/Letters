@@ -3,14 +3,21 @@ const path = require('path');
 const StudentModel = require('../models/studentModel');
 const TeacherModel = require('../models/teacherModel');
 const SchoolModel = require('../models/schoolModel');
+const { parseSession, loadUser } = require('../bridge/auth');
 
 const TEN_YEARS_MS = 315360000000;
 
-exports.checkAuth = (req, res) => {
-  if (req.cookies && req.cookies.user_session) {
-    return res.json({ hasCookie: true, user: req.cookies.user_session });
+exports.checkAuth = async (req, res) => {
+  const session = parseSession(req.cookies && req.cookies.user_session);
+  if (!session) return res.json({ hasCookie: false });
+  try {
+    const user = await loadUser(session.role, session.id);
+    if (!user) return res.json({ hasCookie: false });
+    res.json({ hasCookie: true, user });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: '인증 확인 실패' });
   }
-  res.json({ hasCookie: false });
 };
 
 exports.searchSchools = async (req, res) => {
@@ -40,11 +47,14 @@ exports.login = async (req, res) => {
       }
 
       if (student) {
-        res.cookie('user_session', `student_${student.id}`, { httpOnly: true, maxAge: TEN_YEARS_MS });
-        return res.json({ status: 'SUCCESS' });
+        if (student.terms) {
+          res.cookie('user_session', `student_${student.id}`, { httpOnly: true, maxAge: TEN_YEARS_MS });
+          return res.json({ status: 'SUCCESS' });
+        }
+        req.session.pendingUser = { role, schoolName, schoolId, gradYear, name, existingId: student.id };
+      } else {
+        req.session.pendingUser = { role, schoolName, schoolId, gradYear, name };
       }
-
-      req.session.pendingUser = { role, schoolName, schoolId, gradYear, name };
 
     } else if (role === 'TEACHER') {
       let teacher = null;
@@ -53,11 +63,14 @@ exports.login = async (req, res) => {
       }
 
       if (teacher) {
-        res.cookie('user_session', `teacher_${teacher.id}`, { httpOnly: true, maxAge: TEN_YEARS_MS });
-        return res.json({ status: 'SUCCESS' });
+        if (teacher.terms) {
+          res.cookie('user_session', `teacher_${teacher.id}`, { httpOnly: true, maxAge: TEN_YEARS_MS });
+          return res.json({ status: 'SUCCESS' });
+        }
+        req.session.pendingUser = { role, schoolName, schoolId, name, subject, existingId: teacher.id };
+      } else {
+        req.session.pendingUser = { role, schoolName, schoolId, name, subject };
       }
-
-      req.session.pendingUser = { role, schoolName, schoolId, name, subject };
     }
 
     const termsPath = path.join(__dirname, '../terms.txt');
@@ -87,11 +100,20 @@ exports.consent = async (req, res) => {
       schoolId = newSchool.id;
     }
 
-    if (pendingUser.role === 'STUDENT') {
+    if (pendingUser.existingId) {
+      if (pendingUser.role === 'STUDENT') {
+        await StudentModel.setTerms(pendingUser.existingId);
+      } else {
+        await TeacherModel.setTerms(pendingUser.existingId);
+      }
+      sessionValue = `${pendingUser.role === 'STUDENT' ? 'student' : 'teacher'}_${pendingUser.existingId}`;
+    } else if (pendingUser.role === 'STUDENT') {
+      const isFirst = (await StudentModel.countBySchool(schoolId)) === 0;
       const newStudent = await StudentModel.createStudent(
-        schoolId, 
-        pendingUser.gradYear, 
-        pendingUser.name
+        schoolId,
+        pendingUser.gradYear,
+        pendingUser.name,
+        isFirst
       );
       sessionValue = `student_${newStudent.id}`;
     } else {
