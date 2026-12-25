@@ -52,8 +52,8 @@ exports.getHeatmap = async (schoolId) => {
   return { students, teachers };
 };
 
-exports.setAdmin = async (schoolId, studentId, value) => {
-  const { rows } = await pool.query(
+exports.setAdmin = async (schoolId, studentId, value, client = pool) => {
+  const { rows } = await client.query(
     'UPDATE students SET is_admin = $1 WHERE id = $2 AND school_id = $3 RETURNING id, name, is_admin',
     [value, studentId, schoolId]
   );

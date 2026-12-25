@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Common from '../src/components/common';
 import { useUser } from '../src/useUser';
+import { apiFetch } from '../src/api';
 
 const STUDENT_STATUS = {
   NOT_INVITED: { label: '미초대', color: '#9ca3af' },
@@ -10,7 +11,6 @@ const STUDENT_STATUS = {
   JOINED_NOT_WRITTEN: { label: '가입/미작성', color: '#60a5fa' },
   WRITTEN: { label: '작성함', color: '#22c55e' }
 };
-
 const TEACHER_STATUS = {
   NOT_INVITED: { label: '미가입', color: '#9ca3af' },
   JOINED: { label: '가입', color: '#60a5fa' },
@@ -28,7 +28,7 @@ export default function AdminPage() {
   const [heatmap, setHeatmap] = useState(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [selected, setSelected] = useState(null); // {role,id,name}
+  const [selected, setSelected] = useState(null);
   const [letters, setLetters] = useState(null);
   const [lettersError, setLettersError] = useState('');
   const [preRole, setPreRole] = useState('STUDENT');
@@ -39,56 +39,41 @@ export default function AdminPage() {
   const [notifyTitle, setNotifyTitle] = useState('');
   const [notifyBody, setNotifyBody] = useState('');
   const [notifyBusy, setNotifyBusy] = useState(false);
+  const [resetLink, setResetLink] = useState('');
 
-  useEffect(() => {
-    if (!loading && !user) navigate('/login', { replace: true });
-  }, [loading, user, navigate]);
+  useEffect(() => { if (!loading && !user) navigate('/login', { replace: true }); }, [loading, user, navigate]);
 
   const loadHeatmap = async () => {
-    try {
-      const res = await fetch('/api/admin/heatmap', { credentials: 'include' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '히트맵 조회 실패');
-      setHeatmap(data);
-    } catch (err) {
-      setError(err.message);
-    }
+    try { setHeatmap(await apiFetch('/api/admin/heatmap')); }
+    catch (err) { setError(err.message); }
   };
 
-  useEffect(() => {
-    if (user?.isAdmin) loadHeatmap();
-  }, [user]);
+  useEffect(() => { if (user?.isAdmin) loadHeatmap(); }, [user]);
 
   const openPerson = async (person) => {
-    setSelected(person);
-    setLetters(null);
-    setLettersError('');
-    try {
-      const res = await fetch(`/api/admin/people/${person.role}/${person.id}/letters`, { credentials: 'include' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '편지 목록 조회 실패');
-      setLetters(data);
-    } catch (err) {
-      setLettersError(err.message);
-    }
+    setSelected(person); setLetters(null); setLettersError(''); setResetLink('');
+    try { setLetters(await apiFetch(`/api/admin/people/${person.role}/${person.id}/letters`)); }
+    catch (err) { setLettersError(err.message); }
   };
 
   const toggleAdmin = async (student) => {
     setError(''); setMessage('');
     try {
-      const res = await fetch('/api/admin/admins', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ studentId: student.id, isAdmin: !student.isAdmin })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '관리자 지정 실패');
+      const data = await apiFetch('/api/admin/admins', { method: 'POST', body: JSON.stringify({ studentId: student.id, isAdmin: !student.isAdmin }) });
       setMessage(`${data.name} 관리자 권한: ${data.is_admin ? 'ON' : 'OFF'}`);
       loadHeatmap();
-    } catch (err) {
-      setError(err.message);
-    }
+    } catch (err) { setError(err.message); }
+  };
+
+  const createResetLink = async (studentId) => {
+    setError(''); setMessage(''); setResetLink('');
+    try {
+      const data = await apiFetch('/api/admin/password-reset-links', { method: 'POST', body: JSON.stringify({ studentId }) });
+      const url = data.url || `${window.location.origin}${data.path}`;
+      setResetLink(url);
+      try { await navigator.clipboard.writeText(url); setMessage('비밀번호 변경 링크를 복사했습니다. 한 번만 표시됩니다.'); }
+      catch { setMessage('비밀번호 변경 링크가 생성되었습니다. 아래 링크를 복사하세요.'); }
+    } catch (err) { setError(err.message); }
   };
 
   const submitPreadd = async (e) => {
@@ -98,22 +83,12 @@ export default function AdminPage() {
       const body = { role: preRole, name: preName.trim() };
       if (preRole === 'STUDENT') body.gradYear = Number(preGradYear);
       else body.subject = preSubject.trim() || null;
-      const res = await fetch('/api/admin/preadd', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(body)
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '미리 추가 실패');
+      const data = await apiFetch('/api/admin/preadd', { method: 'POST', body: JSON.stringify(body) });
       setMessage(`${data.name} 추가됨`);
       setPreName(''); setPreGradYear(''); setPreSubject('');
       loadHeatmap();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
   };
 
   const uploadIcon = async (e) => {
@@ -124,48 +99,26 @@ export default function AdminPage() {
     const form = new FormData();
     form.append('image', file);
     try {
-      const res = await fetch('/api/admin/school/icon', {
-        method: 'POST',
-        credentials: 'include',
-        body: form
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '아이콘 업로드 실패');
+      await apiFetch('/api/admin/school/icon', { method: 'POST', body: form });
       window.dispatchEvent(new Event('school-icon-updated'));
       setMessage('학교 아이콘이 변경되었습니다.');
-    } catch (err) {
-      setError(err.message);
-    }
+    } catch (err) { setError(err.message); }
   };
 
   const sendNotify = async (e) => {
     e.preventDefault();
     setError(''); setMessage(''); setNotifyBusy(true);
     try {
-      const res = await fetch('/api/admin/notify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ title: notifyTitle.trim(), body: notifyBody.trim() })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '알림 전송 실패');
+      const data = await apiFetch('/api/admin/notify', { method: 'POST', body: JSON.stringify({ title: notifyTitle.trim(), body: notifyBody.trim() }) });
       setMessage(`학생 ${data.studentCount}명에게 알림 전송 완료 (구독 ${data.sent}건)`);
       setNotifyTitle(''); setNotifyBody('');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setNotifyBusy(false);
-    }
+    } catch (err) { setError(err.message); }
+    finally { setNotifyBusy(false); }
   };
 
   if (loading || !user) return null;
   if (!user.isAdmin) {
-    return (
-      <Common user={user}>
-        <div className="page"><p className="error-text">관리자만 접근할 수 있습니다.</p></div>
-      </Common>
-    );
+    return <Common user={user}><div className="page"><p className="error-text">관리자만 접근할 수 있습니다.</p></div></Common>;
   }
 
   return (
@@ -182,55 +135,30 @@ export default function AdminPage() {
             <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={uploadIcon} />
             <p className="muted small">업로드 시 webp로 변환되어 DB에 저장됩니다.</p>
           </div>
-          <div className="field">
-            <span className="field-label">학교 관리자 설정 (adminSettings)</span>
-            <pre className="admin-settings">{user.adminSettings ? JSON.stringify(user.adminSettings, null, 2) : '(없음)'}</pre>
-            <p className="muted small">현재는 표시 전용 슬롯입니다.</p>
-          </div>
         </section>
 
         <section className="section card">
           <h2>학생 전체 알림 보내기</h2>
           <form onSubmit={sendNotify} className="form">
-            <label className="field">
-              <span className="field-label">제목</span>
-              <input className="input" value={notifyTitle} onChange={(e) => setNotifyTitle(e.target.value)} placeholder="알림 제목 (선택)" />
-            </label>
-            <label className="field">
-              <span className="field-label">내용</span>
-              <input className="input" value={notifyBody} onChange={(e) => setNotifyBody(e.target.value)} placeholder="학생에게 보낼 알림 내용" />
-            </label>
-            <button className="btn primary" type="submit" disabled={notifyBusy}>
-              {notifyBusy ? '전송 중...' : '알림 보내기'}
-            </button>
-            <p className="muted small">이 학교 학생 중 알림을 켠 기기에 웹 푸시로 전송됩니다.</p>
+            <label className="field"><span className="field-label">제목</span><input className="input" value={notifyTitle} onChange={(e) => setNotifyTitle(e.target.value)} placeholder="알림 제목 (선택)" /></label>
+            <label className="field"><span className="field-label">내용</span><input className="input" value={notifyBody} onChange={(e) => setNotifyBody(e.target.value)} placeholder="학생에게 보낼 알림 내용" /></label>
+            <button className="btn primary" type="submit" disabled={notifyBusy}>{notifyBusy ? '전송 중...' : '알림 보내기'}</button>
           </form>
         </section>
 
         <section className="section card">
           <h2>사람 미리 추가</h2>
           <form onSubmit={submitPreadd} className="form">
-            <label className="field">
-              <span className="field-label">역할</span>
+            <label className="field"><span className="field-label">역할</span>
               <select className="input" value={preRole} onChange={(e) => setPreRole(e.target.value)}>
-                <option value="STUDENT">학생</option>
-                <option value="TEACHER">선생님</option>
+                <option value="STUDENT">학생</option><option value="TEACHER">선생님</option>
               </select>
             </label>
-            <label className="field">
-              <span className="field-label">이름</span>
-              <input className="input" value={preName} onChange={(e) => setPreName(e.target.value)} required />
-            </label>
+            <label className="field"><span className="field-label">이름</span><input className="input" value={preName} onChange={(e) => setPreName(e.target.value)} required /></label>
             {preRole === 'STUDENT' ? (
-              <label className="field">
-                <span className="field-label">졸업년도</span>
-                <input className="input" type="number" value={preGradYear} onChange={(e) => setPreGradYear(e.target.value)} required />
-              </label>
+              <label className="field"><span className="field-label">졸업년도</span><input className="input" type="number" value={preGradYear} onChange={(e) => setPreGradYear(e.target.value)} required /></label>
             ) : (
-              <label className="field">
-                <span className="field-label">과목</span>
-                <input className="input" value={preSubject} onChange={(e) => setPreSubject(e.target.value)} />
-              </label>
+              <label className="field"><span className="field-label">과목</span><input className="input" value={preSubject} onChange={(e) => setPreSubject(e.target.value)} /></label>
             )}
             <button className="btn primary" type="submit" disabled={busy}>{busy ? '추가 중...' : '추가'}</button>
           </form>
@@ -244,13 +172,7 @@ export default function AdminPage() {
               {heatmap.students.map((s) => {
                 const { meta, style } = statusStyle(STUDENT_STATUS, s.status);
                 return (
-                  <button
-                    key={`s-${s.id}`}
-                    className="heatmap-cell"
-                    style={style}
-                    onClick={() => openPerson({ role: 'STUDENT', id: s.id, name: s.name })}
-                    title={`${s.name} (${s.gradYear}) - ${meta.label} / 편지 ${s.letterCount}개`}
-                  >
+                  <button key={`s-${s.id}`} className="heatmap-cell" style={style} onClick={() => openPerson({ role: 'STUDENT', id: s.id, name: s.name })} title={`${s.name} (${s.gradYear}) - ${meta.label} / 편지 ${s.letterCount}개`}>
                     <span className="heatmap-name">{s.name}</span>
                     <span className="heatmap-meta">{s.gradYear}</span>
                   </button>
@@ -258,11 +180,7 @@ export default function AdminPage() {
               })}
             </div>
           )}
-          <div className="legend">
-            {Object.entries(STUDENT_STATUS).map(([k, v]) => (
-              <span key={k} className="legend-item"><span className="legend-dot" style={{ backgroundColor: v.color }} />{v.label}</span>
-            ))}
-          </div>
+          <div className="legend">{Object.entries(STUDENT_STATUS).map(([k, v]) => <span key={k} className="legend-item"><span className="legend-dot" style={{ backgroundColor: v.color }} />{v.label}</span>)}</div>
         </section>
 
         <section className="section">
@@ -272,13 +190,7 @@ export default function AdminPage() {
               {heatmap.teachers.map((t) => {
                 const { meta, style } = statusStyle(TEACHER_STATUS, t.status);
                 return (
-                  <button
-                    key={`t-${t.id}`}
-                    className="heatmap-cell"
-                    style={style}
-                    onClick={() => openPerson({ role: 'TEACHER', id: t.id, name: t.name })}
-                    title={`${t.name} (${t.subject || '-'}) - ${meta.label} / 받은 ${t.receivedCount}`}
-                  >
+                  <button key={`t-${t.id}`} className="heatmap-cell" style={style} onClick={() => openPerson({ role: 'TEACHER', id: t.id, name: t.name })} title={`${t.name} (${t.subject || '-'}) - ${meta.label} / 받은 ${t.receivedCount}`}>
                     <span className="heatmap-name">{t.name}</span>
                     <span className="heatmap-meta">{t.subject || '-'}</span>
                   </button>
@@ -286,31 +198,26 @@ export default function AdminPage() {
               })}
             </div>
           )}
-          <div className="legend">
-            {Object.entries(TEACHER_STATUS).map(([k, v]) => (
-              <span key={k} className="legend-item"><span className="legend-dot" style={{ backgroundColor: v.color }} />{v.label}</span>
-            ))}
-          </div>
+          <div className="legend">{Object.entries(TEACHER_STATUS).map(([k, v]) => <span key={k} className="legend-item"><span className="legend-dot" style={{ backgroundColor: v.color }} />{v.label}</span>)}</div>
         </section>
 
         {selected && (
           <section className="section card">
             <h2>선택한 사람: {selected.name}</h2>
             <p className="muted">{selected.role === 'STUDENT' ? '학생' : '선생님'} #{selected.id}</p>
-            {selected.role === 'STUDENT' && heatmap && (
-              (() => {
-                const s = heatmap.students.find((x) => x.id === selected.id);
-                if (!s) return null;
-                return (
-                  <div className="action-row">
-                    <button className="btn" onClick={() => toggleAdmin(s)}>
-                      {s.isAdmin ? '관리자 해제' : '관리자 지정'}
-                    </button>
-                    <span className="muted">현재: {s.isAdmin ? '관리자' : '일반'}</span>
-                  </div>
-                );
-              })()
-            )}
+            {selected.role === 'STUDENT' && heatmap && (() => {
+              const s = heatmap.students.find((x) => x.id === selected.id);
+              if (!s) return null;
+              return (
+                <div className="action-row">
+                  <button className="btn" onClick={() => toggleAdmin(s)}>{s.isAdmin ? '관리자 해제' : '관리자 지정'}</button>
+                  <button className="btn" onClick={() => createResetLink(s.id)}>비밀번호 변경 링크 만들기</button>
+                  <span className="muted">현재: {s.isAdmin ? '관리자' : '일반'}</span>
+                </div>
+              );
+            })()}
+            {resetLink && <p className="muted">변경 링크(한 번만 표시): <a href={resetLink} target="_blank" rel="noreferrer">{resetLink}</a></p>}
+
             <h3>작성한 편지</h3>
             {lettersError && <p className="error-text">{lettersError}</p>}
             {!letters && !lettersError && <p className="muted">불러오는 중...</p>}
@@ -325,7 +232,7 @@ export default function AdminPage() {
                 ))}
               </ul>
             )}
-            <button className="btn small" onClick={() => { setSelected(null); setLetters(null); }}>닫기</button>
+            <button className="btn small" onClick={() => { setSelected(null); setLetters(null); setResetLink(''); }}>닫기</button>
           </section>
         )}
       </div>

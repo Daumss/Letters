@@ -2,13 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Common from '../src/components/common';
 import { useUser } from '../src/useUser';
+import { apiFetch } from '../src/api';
 
-const STUDENT_STATUS_LABEL = {
-  NOT_INVITED: '초대 안 됨',
-  INVITED: '초대됨 (미접속)',
-  REJECTED: '거절함',
-  JOINED: '가입됨'
-};
+const STUDENT_STATUS_LABEL = { NOT_INVITED: '초대 안 됨', INVITED: '초대됨 (미접속)', REJECTED: '거절함', JOINED: '가입됨' };
 
 export default function PeoplePage() {
   const navigate = useNavigate();
@@ -17,66 +13,38 @@ export default function PeoplePage() {
   const [error, setError] = useState('');
   const [createdLink, setCreatedLink] = useState('');
 
-  useEffect(() => {
-    if (!loading && !user) navigate('/login', { replace: true });
-  }, [loading, user, navigate]);
+  useEffect(() => { if (!loading && !user) navigate('/login', { replace: true }); }, [loading, user, navigate]);
 
   const load = async () => {
-    try {
-      const res = await fetch('/api/people', { credentials: 'include' });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || '목록을 불러오지 못했습니다.');
-      setData(json);
-    } catch (err) {
-      setError(err.message);
-    }
+    try { setData(await apiFetch('/api/people')); }
+    catch (err) { setError(err.message); }
   };
 
-  useEffect(() => {
-    if (user) load();
-  }, [user]);
+  useEffect(() => { if (user) load(); }, [user]);
 
-  const copyLink = async (path) => {
-    const url = `${window.location.origin}${path}`;
+  const copyLink = async (pathOrUrl) => {
+    const url = pathOrUrl.startsWith('http') ? pathOrUrl : `${window.location.origin}${pathOrUrl}`;
     setCreatedLink(url);
-    try {
-      await navigator.clipboard.writeText(url);
-      setError('');
-    } catch {
-      window.prompt('아래 링크를 복사해 주세요.', url);
-    }
+    try { await navigator.clipboard.writeText(url); setError(''); }
+    catch { window.prompt('아래 링크를 복사해 주세요.', url); }
   };
 
   const createInvitation = async () => {
     setError('');
     try {
-      const res = await fetch('/api/people/invitations', {
-        method: 'POST',
-        credentials: 'include'
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || '초대 링크 생성 실패');
-      await copyLink(json.path);
+      const json = await apiFetch('/api/people/invitations', { method: 'POST' });
+      await copyLink(json.url || json.path);
       load();
-    } catch (err) {
-      setError(err.message);
-    }
+    } catch (err) { setError(err.message); }
   };
 
   const invalidate = async (id) => {
-    if (!window.confirm('이 초대 링크를 무효화하시겠습니까?')) return;
+    if (!window.confirm('이 링크를 무효화하시겠습니까?')) return;
     setError('');
     try {
-      const res = await fetch(`/api/people/invitations/${id}`, {
-        method: 'DELETE',
-        credentials: 'include'
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || '무효화 실패');
+      await apiFetch(`/api/people/invitations/${id}`, { method: 'DELETE' });
       load();
-    } catch (err) {
-      setError(err.message);
-    }
+    } catch (err) { setError(err.message); }
   };
 
   if (loading || !user) return null;
@@ -94,11 +62,7 @@ export default function PeoplePage() {
             <div className="action-row">
               <button className="btn primary" onClick={createInvitation}>새 초대 링크 만들기</button>
             </div>
-            {createdLink && (
-              <p className="muted">
-                초대 링크: <a href={createdLink} target="_blank" rel="noreferrer">{createdLink}</a>
-              </p>
-            )}
+            {createdLink && <p className="muted">초대 링크(한 번만 표시): <a href={createdLink} target="_blank" rel="noreferrer">{createdLink}</a></p>}
 
             {data && (
               <>
@@ -113,35 +77,29 @@ export default function PeoplePage() {
                           <span className="muted"> · {s.gradYear}년 졸업</span>
                           {s.isAdmin && <span className="badge">관리자</span>}
                         </div>
-                        <span className={`status-badge status-${s.status}`}>
-                          {STUDENT_STATUS_LABEL[s.status] || s.status}
-                        </span>
+                        <span className={`status-badge status-${s.status}`}>{STUDENT_STATUS_LABEL[s.status] || s.status}</span>
                       </li>
                     ))}
                   </ul>
                 </section>
 
                 <section className="section">
-                  <h2>대기 중인 초대 링크</h2>
-                  {data.pendingInvitations.length === 0 && <p className="muted">대기 중인 초대 링크가 없습니다.</p>}
+                  <h2>대기 중인 링크</h2>
+                  {data.pendingInvitations.length === 0 && <p className="muted">대기 중인 링크가 없습니다.</p>}
                   <ul className="list">
                     {data.pendingInvitations.map((inv) => (
                       <li key={inv.id} className="list-item">
                         <div>
-                          <div className="list-item-title">
-                            초대 #{inv.id} {inv.inviterName ? `· ${inv.inviterName}` : ''}
-                          </div>
-                          <div className="list-item-meta">
-                            {inv.isRejected ? '거부됨' : '대기 중'}
-                          </div>
+                          <div className="list-item-title">#{inv.id} {inv.inviterName ? `· ${inv.inviterName}` : ''} {inv.purpose === 'password_reset' ? '(비밀번호 변경)' : '(초대)'}</div>
+                          <div className="list-item-meta">{inv.targetStudentName ? `대상: ${inv.targetStudentName} · ` : ''}만료: {new Date(inv.expiresAt).toLocaleString('ko-KR')}</div>
                         </div>
                         <div className="row-actions">
-                          <button className="btn small" onClick={() => copyLink(`/invitation?id=${inv.id}`)}>링크 복사</button>
                           <button className="btn small danger" onClick={() => invalidate(inv.id)}>무효화</button>
                         </div>
                       </li>
                     ))}
                   </ul>
+                  <p className="muted small">링크 원문은 생성 시 한 번만 표시됩니다. 분실 시 새 링크를 만드세요.</p>
                 </section>
 
                 <section className="section">
@@ -150,10 +108,7 @@ export default function PeoplePage() {
                   <ul className="list">
                     {data.teachers.map((t) => (
                       <li key={t.id} className="list-item">
-                        <div>
-                          <span className="list-item-title">{t.name}</span>
-                          <span className="muted"> · {t.subject || '과목 없음'}</span>
-                        </div>
+                        <div><span className="list-item-title">{t.name}</span><span className="muted"> · {t.subject || '과목 없음'}</span></div>
                         <span className="muted">{t.joined ? '가입됨' : '미가입'}</span>
                       </li>
                     ))}

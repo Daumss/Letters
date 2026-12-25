@@ -1,16 +1,19 @@
 const pool = require('../config/db');
 const { isAllowedMediaName, toMediaUrl, toMediaName } = require('../bridge/upload');
+const { httpError } = require('../utils/http');
 
 const VISIBLE_SQL = `
   SELECT l.*
   FROM letters l
-  WHERE l.is_school_letter = true AND l.sender_school_id = $1
-     OR $4 = true AND l.sender_school_id = $1
-     OR l.is_student = $2 AND l.sender_id = $3
-     OR EXISTS (
-       SELECT 1 FROM letter_recipients lr
-       WHERE lr.letter_id = l.id AND lr.is_student = $2 AND lr.recipient_id = $3
-     )
+  WHERE (
+    l.is_school_letter = true AND l.sender_school_id = $1
+    OR $4 = true AND l.sender_school_id = $1
+    OR l.is_student = $2 AND l.sender_id = $3
+    OR EXISTS (
+      SELECT 1 FROM letter_recipients lr
+      WHERE lr.letter_id = l.id AND lr.is_student = $2 AND lr.recipient_id = $3
+    )
+  )
 `;
 
 function formatLetter(row, viewer) {
@@ -32,16 +35,18 @@ exports.list = async (user) => {
 };
 
 exports.findById = async (id, user) => {
+  if (!Number.isInteger(Number(id))) return null;
   const result = await pool.query(
     `${VISIBLE_SQL} AND l.id = $5`,
-    [user.schoolId, user.role === 'STUDENT', user.id, Boolean(user.isAdmin), id]
+    [user.schoolId, user.role === 'STUDENT', user.id, Boolean(user.isAdmin), Number(id)]
   );
   const row = result.rows[0];
   return row ? formatLetter(row, user) : null;
 };
 
 exports.findByIdRaw = async (id) => {
-  const result = await pool.query('SELECT * FROM letters WHERE id = $1', [id]);
+  if (!Number.isInteger(Number(id))) return null;
+  const result = await pool.query('SELECT * FROM letters WHERE id = $1', [Number(id)]);
   return result.rows[0];
 };
 
@@ -100,7 +105,7 @@ exports.update = async (id, user, { title, contents, media }) => {
     );
     const cleanMedia = Array.isArray(media) ? media.map(toMediaName).filter(Boolean) : row.media;
     const { rows } = await client.query(
-      `UPDATE letters SET title = $1, contents = $2, media = $3 WHERE id = $4 RETURNING *`,
+      `UPDATE letters SET title = $1, contents = $2, media = $3, deleted_edit_history = false WHERE id = $4 RETURNING *`,
       [title === undefined ? row.title : title, contents, cleanMedia, id]
     );
     await client.query('COMMIT');

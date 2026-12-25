@@ -1,207 +1,106 @@
-import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { apiFetch, setCsrfToken } from '../src/api';
+
+function getToken() {
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  return hash.get('token') || '';
+}
 
 export default function InvitationPage() {
-  const [searchParams] = useSearchParams();
-  const invitationId = searchParams.get('id');
-
+  const token = getToken();
   const [invitation, setInvitation] = useState(null);
   const [terms, setTerms] = useState('');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
-
-  const [role, setRole] = useState('STUDENT');
-  const [gradYear, setGradYear] = useState('');
   const [name, setName] = useState('');
-  const [subject, setSubject] = useState('');
-  const [showConsentModal, setShowConsentModal] = useState(false);
+  const [gradYear, setGradYear] = useState('');
+  const [password, setPassword] = useState('');
+  const [password2, setPassword2] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!invitationId) {
-      setErrorMsg('유효한 초대장 ID가 없습니다.');
+    if (!token) {
+      setErrorMsg('유효한 링크가 없습니다.');
       setLoading(false);
       return;
     }
-
-    fetch(`/api/invitations/${invitationId}`)
-      .then((res) => {
-        if (!res.ok) throw new Error('초대장 정보를 불러올 수 없습니다.');
-        return res.json();
-      })
-      .then((data) => {
+    (async () => {
+      try {
+        const data = await apiFetch('/api/invitations', {
+          method: 'POST',
+          body: JSON.stringify({ token })
+        });
         setInvitation(data.invitation);
-        setTerms(data.terms);
-        setLoading(false);
-      })
-      .catch((err) => {
+        setTerms(data.terms || '');
+      } catch (err) {
         setErrorMsg(err.message);
+      } finally {
         setLoading(false);
-      });
-  }, [invitationId]);
-
-  const handleReject = async () => {
-    if (!window.confirm('초대를 거부하시겠습니까?')) return;
-
-    try {
-      const res = await fetch(`/api/invitations/${invitationId}/reject`, { method: 'POST' });
-      const data = await res.json();
-      if (data.status === 'SUCCESS') {
-        alert('초대를 거부했습니다.');
-        window.location.href = '/';
-      } else {
-        alert(data.error || '거부 처리 실패');
       }
-    } catch (err) {
-      alert(`[오류] ${err.message}`);
-    }
-  };
+    })();
+  }, [token]);
 
-  const handleAcceptClick = () => {
-    if (!name.trim()) {
-      alert('성명을 입력해 주세요.');
-      return;
-    }
-    if (role === 'STUDENT' && gradYear.length !== 4) {
-      alert('졸업년도를 4자리로 정확히 입력해 주세요.');
-      return;
-    }
-    if (role === 'TEACHER' && !subject.trim()) {
-      alert('담당 과목을 입력해 주세요.');
-      return;
-    }
-    setShowConsentModal(true);
-  };
-
-  const handleFinalAccept = async () => {
-    const payload = role === 'STUDENT'
-      ? { role, schoolName: invitation.school_name, gradYear, name }
-      : { role, schoolName: invitation.school_name, name, subject };
-
+  const submit = async (e) => {
+    e.preventDefault();
+    if (password !== password2) return setErrorMsg('비밀번호가 일치하지 않습니다.');
+    setSaving(true);
+    setErrorMsg('');
     try {
-      const res = await fetch(`/api/invitations/${invitationId}/accept`, {
+      if (invitation.purpose === 'password_reset') {
+        await apiFetch('/api/invitations/reset-password', {
+          method: 'POST',
+          body: JSON.stringify({ token, password })
+        });
+        alert('비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.');
+        window.location.href = '/login';
+        return;
+      }
+      const data = await apiFetch('/api/invitations/accept', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ token, name, gradYear, password })
       });
-
-      const data = await res.json();
-      if (data.status === 'SUCCESS') {
-        alert('초대를 수락하고 가입 및 로그인이 완료되었습니다.');
-        window.location.href = '/home';
-      } else {
-        alert(data.error || '수락 처리 실패');
-      }
+      setCsrfToken(data.csrf || '');
+      window.location.href = '/home';
     } catch (err) {
-      alert(`[오류] ${err.message}`);
+      setErrorMsg(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
-  if (loading) return <div style={{ padding: '20px', textAlign: 'center' }}>초대장을 불러오는 중...</div>;
-  if (errorMsg) return <div style={{ padding: '20px', textAlign: 'center', color: 'red' }}>{errorMsg}</div>;
-  if (invitation.is_rejected) return <div style={{ padding: '20px', textAlign: 'center' }}>이미 거부 처리된 초대장입니다.</div>;
+  if (loading) return <div style={{ padding: 20, textAlign: 'center' }}>불러오는 중...</div>;
+  if (!invitation) return <div style={{ padding: 20, textAlign: 'center', color: 'red' }}>{errorMsg || '링크를 찾을 수 없습니다.'}</div>;
+
+  const isReset = invitation.purpose === 'password_reset';
 
   return (
-    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
-      <div style={{ width: '360px', padding: '24px', border: '1px solid #ccc', borderRadius: '8px' }}>
-        <h2>롤링페이퍼 초대장</h2>
+    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', padding: 16, boxSizing: 'border-box' }}>
+      <div style={{ width: 'min(420px, 100%)', padding: 24, border: '1px solid #ccc', borderRadius: 8, background: '#fff' }}>
+        <h2 style={{ marginTop: 0 }}>{isReset ? '비밀번호 변경' : '학생 초대 가입'}</h2>
         <p><strong>학교:</strong> {invitation.school_name}</p>
-        {invitation.inviter_name && <p><strong>초대자:</strong> {invitation.inviter_name} 학생</p>}
+        {!isReset && invitation.inviter_name && <p><strong>초대자:</strong> {invitation.inviter_name}</p>}
+        {isReset && invitation.target_student_name && <p><strong>대상 학생:</strong> {invitation.target_student_name} ({invitation.target_student_grad_year})</p>}
+        {errorMsg && <p className="error-text">{errorMsg}</p>}
 
-        <hr style={{ margin: '16px 0' }} />
-
-        <h3>내 정보 입력</h3>
-        <div style={{ display: 'flex', marginBottom: '12px' }}>
-          <button 
-            type="button"
-            style={{ flex: 1, fontWeight: role === 'STUDENT' ? 'bold' : 'normal', padding: '6px' }}
-            onClick={() => setRole('STUDENT')}
-          >
-            졸업생
-          </button>
-          <button 
-            type="button"
-            style={{ flex: 1, fontWeight: role === 'TEACHER' ? 'bold' : 'normal', padding: '6px' }}
-            onClick={() => setRole('TEACHER')}
-          >
-            선생님
-          </button>
-        </div>
-
-        {role === 'STUDENT' ? (
-          <>
-            <input 
-              type="text" 
-              placeholder="졸업년도 4자리" 
-              maxLength={4}
-              value={gradYear}
-              onChange={(e) => setGradYear(e.target.value.replace(/[^0-9]/g, ''))}
-              style={{ width: '100%', padding: '8px', marginBottom: '8px', boxSizing: 'border-box' }}
-            />
-            <input 
-              type="text" 
-              placeholder="성명" 
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              style={{ width: '100%', padding: '8px', marginBottom: '8px', boxSizing: 'border-box' }}
-            />
-          </>
-        ) : (
-          <>
-            <input 
-              type="text" 
-              placeholder="성명" 
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              style={{ width: '100%', padding: '8px', marginBottom: '8px', boxSizing: 'border-box' }}
-            />
-            <input 
-              type="text" 
-              placeholder="담당 과목 (필수 입력)" 
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              style={{ width: '100%', padding: '8px', marginBottom: '8px', boxSizing: 'border-box' }}
-            />
-          </>
-        )}
-
-        <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
-          <button 
-            onClick={handleReject} 
-            style={{ flex: 1, padding: '10px', background: '#f44336', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-          >
-            거부
-          </button>
-          <button 
-            onClick={handleAcceptClick} 
-            style={{ flex: 1, padding: '10px', background: '#4CAF50', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-          >
-            수락 및 동의
-          </button>
-        </div>
+        <form onSubmit={submit} style={{ display: 'grid', gap: 10 }}>
+          {!isReset && (
+            <>
+              <input className="input" placeholder="졸업년도 4자리" value={gradYear} maxLength={4} onChange={(e) => setGradYear(e.target.value.replace(/[^0-9]/g, ''))} required />
+              <input className="input" placeholder="이름" value={name} onChange={(e) => setName(e.target.value)} required />
+            </>
+          )}
+          <input className="input" type="password" autoComplete="new-password" placeholder="새 비밀번호 (8자 이상, 문자·숫자·특수문자 포함)" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <input className="input" type="password" autoComplete="new-password" placeholder="새 비밀번호 확인" value={password2} onChange={(e) => setPassword2(e.target.value)} required />
+          <p className="muted small">앞뒤 공백은 제거되고 중간 공백은 유지됩니다. 128자 초과 불가.</p>
+          {terms && (
+            <details>
+              <summary>이용약관 보기</summary>
+              <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{terms}</pre>
+            </details>
+          )}
+          <button className="btn primary" type="submit" disabled={saving}>{saving ? '처리 중...' : (isReset ? '비밀번호 변경' : '동의하고 가입')}</button>
+        </form>
       </div>
-
-      {showConsentModal && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 100
-        }}>
-          <div style={{ background: '#fff', padding: '24px', width: '320px', borderRadius: '8px' }}>
-            <h3 style={{ marginTop: 0 }}>이용약관 동의</h3>
-            <textarea 
-              value={terms} 
-              readOnly 
-              style={{ width: '100%', height: '150px', boxSizing: 'border-box', resize: 'none' }} 
-            />
-            <button 
-              onClick={handleFinalAccept} 
-              style={{ width: '100%', padding: '10px', marginTop: '12px', cursor: 'pointer' }}
-            >
-              동의하고 가입 수락
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

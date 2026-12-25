@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 3VcftxqFTFkjEJW5h723dwqaZWjOoICNxTXHUIPfKrU8GUAMdAXOI6Pqnrw9lfU
+\restrict VQpniOrA5y5ExKexxizwQZvBPfPzXhkCuTSGH20OH8AZrpjWHp8mlXNXDZzkRQI
 
 -- Dumped from database version 18.7
 -- Dumped by pg_dump version 18.7
@@ -28,12 +28,19 @@ SET default_table_access_method = heap;
 --
 
 CREATE TABLE public.invitations (
-    id smallint NOT NULL,
-    school_id smallint NOT NULL,
-    student_id smallint,
-    invited_from smallint,
+    id integer NOT NULL,
+    school_id integer NOT NULL,
+    student_id integer,
+    invited_from integer,
     is_rejected boolean DEFAULT false NOT NULL,
-    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+    token_hash text NOT NULL,
+    purpose text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    used_at timestamp with time zone,
+    created_by integer,
+    target_student_id integer,
+    CONSTRAINT invitations_purpose_check CHECK ((purpose = ANY (ARRAY['invite'::text, 'password_reset'::text])))
 );
 
 
@@ -42,7 +49,7 @@ CREATE TABLE public.invitations (
 --
 
 CREATE SEQUENCE public.invitations_id_seq
-    AS smallint
+    AS integer
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -105,7 +112,7 @@ CREATE TABLE public.letters (
     sender_id integer,
     sender_name character varying(17) NOT NULL,
     is_student boolean NOT NULL,
-    sender_school_id smallint NOT NULL,
+    sender_school_id integer NOT NULL,
     sender_school_name character varying(22),
     sender_graduation_year smallint,
     title text,
@@ -172,10 +179,10 @@ ALTER TABLE public.push_subscriptions ALTER COLUMN id ADD GENERATED ALWAYS AS ID
 --
 
 CREATE TABLE public.schools (
-    id smallint NOT NULL,
+    id integer NOT NULL,
     name character varying(22) NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    icon text,
+    icon bytea,
     admin_settings jsonb DEFAULT '{}'::jsonb
 );
 
@@ -206,14 +213,17 @@ ALTER SEQUENCE public.schools_id_seq OWNED BY public.schools.id;
 
 CREATE TABLE public.students (
     id integer NOT NULL,
-    school_id smallint NOT NULL,
+    school_id integer NOT NULL,
     grad_year smallint NOT NULL,
     name character varying(17) NOT NULL,
     photo_url text,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
     terms timestamp with time zone,
     is_admin boolean DEFAULT false NOT NULL,
-    photo_blob bytea
+    photo_blob bytea,
+    password_hash text,
+    password_updated_at timestamp with time zone,
+    auth_version integer DEFAULT 0 NOT NULL
 );
 
 
@@ -243,7 +253,7 @@ ALTER SEQUENCE public.students_id_seq OWNED BY public.students.id;
 
 CREATE TABLE public.teacher_schools (
     teacher_id integer NOT NULL,
-    school_id smallint NOT NULL
+    school_id integer NOT NULL
 );
 
 
@@ -258,7 +268,8 @@ CREATE TABLE public.teachers (
     subject character varying(20),
     terms timestamp with time zone,
     photo_url text,
-    photo_blob bytea
+    photo_blob bytea,
+    auth_version integer DEFAULT 0 NOT NULL
 );
 
 
@@ -398,10 +409,24 @@ ALTER TABLE ONLY public.teachers
 
 
 --
+-- Name: idx_invitations_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_invitations_expires_at ON public.invitations USING btree (expires_at);
+
+
+--
 -- Name: idx_invitations_school_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_invitations_school_id ON public.invitations USING btree (school_id);
+
+
+--
+-- Name: idx_invitations_target_student_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_invitations_target_student_id ON public.invitations USING btree (target_student_id);
 
 
 --
@@ -447,6 +472,21 @@ CREATE INDEX idx_teachers_name ON public.teachers USING btree (name);
 
 
 --
+-- Name: invitations_token_hash_uidx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX invitations_token_hash_uidx ON public.invitations USING btree (token_hash);
+
+
+--
+-- Name: invitations invitations_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT invitations_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.students(id) ON DELETE SET NULL;
+
+
+--
 -- Name: invitations invitations_invited_from_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -471,6 +511,14 @@ ALTER TABLE ONLY public.invitations
 
 
 --
+-- Name: invitations invitations_target_student_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT invitations_target_student_id_fkey FOREIGN KEY (target_student_id) REFERENCES public.students(id) ON DELETE CASCADE;
+
+
+--
 -- Name: letter_edits letter_edits_letter_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -492,6 +540,14 @@ ALTER TABLE ONLY public.letter_recipients
 
 ALTER TABLE ONLY public.letters
     ADD CONSTRAINT letters_reply_to_fkey FOREIGN KEY (reply_to) REFERENCES public.letters(id) ON DELETE SET NULL;
+
+
+--
+-- Name: letters letters_sender_school_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.letters
+    ADD CONSTRAINT letters_sender_school_id_fkey FOREIGN KEY (sender_school_id) REFERENCES public.schools(id) ON DELETE RESTRICT;
 
 
 --
@@ -522,5 +578,5 @@ ALTER TABLE ONLY public.teacher_schools
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 3VcftxqFTFkjEJW5h723dwqaZWjOoICNxTXHUIPfKrU8GUAMdAXOI6Pqnrw9lfU
+\unrestrict VQpniOrA5y5ExKexxizwQZvBPfPzXhkCuTSGH20OH8AZrpjWHp8mlXNXDZzkRQI
 

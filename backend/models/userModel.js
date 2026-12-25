@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const InvitationModel = require('./invitationModel');
 
 const PHOTO_SQL = {
   STUDENT: 'SELECT photo_blob FROM students WHERE id = $1',
@@ -22,37 +23,41 @@ exports.setPhoto = async (role, id, blob) => {
 exports.getMe = async (user) => {
   const photoBlob = await exports.getPhoto(user.role, user.id);
   const invitations = user.role === 'STUDENT'
-    ? (await pool.query('SELECT id FROM invitations WHERE student_id = $1 OR invited_from = $1 ORDER BY id DESC', [user.id])).rows
+    ? (await pool.query(
+        `SELECT id, purpose, expires_at FROM invitations
+         WHERE (invited_from = $1 OR created_by = $1) AND used_at IS NULL AND expires_at > NOW()
+         ORDER BY id DESC LIMIT 1`,
+        [user.id]
+      )).rows
     : [];
   return {
     ...user,
     photo: photoBlob ? photoBlob.toString('base64') : null,
-    activeInvitation: invitations[0] || null
+    activeInvitation: invitations[0] || null,
+    pendingInvitations: await InvitationModel.listPendingForSchool(user.schoolId),
   };
 };
 
-exports.setSchoolIcon = async (schoolId, token) => {
-  await pool.query('UPDATE schools SET icon = $1 WHERE id = $2', [token, schoolId]);
+exports.setSchoolIcon = async (schoolId, blob) => {
+  await pool.query('UPDATE schools SET icon = $1 WHERE id = $2', [blob, schoolId]);
+};
+
+exports.getSchoolIcon = async (schoolId) => {
+  const { rows } = await pool.query('SELECT icon FROM schools WHERE id = $1', [schoolId]);
+  return rows[0] ? rows[0].icon : null;
 };
 
 exports.listPeople = async (user) => {
   const students = await pool.query(
     `SELECT s.id, s.name, s.grad_year, s.terms, s.is_admin,
-            i.id AS invitation_id, i.is_rejected
+            i.id AS invitation_id
      FROM students s
-     LEFT JOIN invitations i ON i.student_id = s.id
+     LEFT JOIN invitations i ON i.student_id = s.id AND i.purpose = 'invite' AND i.used_at IS NULL
      WHERE s.school_id = $1
      ORDER BY s.grad_year DESC, s.name ASC`,
     [user.schoolId]
   );
-  const pending = await pool.query(
-    `SELECT i.id, i.invited_from, i.is_rejected, inv.name AS inviter_name
-     FROM invitations i
-     LEFT JOIN students inv ON inv.id = i.invited_from
-     WHERE i.school_id = $1 AND i.student_id IS NULL
-     ORDER BY i.created_at DESC`,
-    [user.schoolId]
-  );
+  const pending = await InvitationModel.listPendingForSchool(user.schoolId);
   const teachers = await pool.query(
     `SELECT t.id, t.name, t.subject, t.terms
      FROM teachers t
@@ -64,11 +69,13 @@ exports.listPeople = async (user) => {
   return {
     students: students.rows.map((s) => ({
       id: s.id, name: s.name, gradYear: s.grad_year, isAdmin: s.is_admin,
-      status: s.terms ? 'JOINED' : s.is_rejected ? 'REJECTED' : s.invitation_id ? 'INVITED' : 'NOT_INVITED',
-      invitationId: s.invitation_id
+      status: s.terms ? 'JOINED' : s.invitation_id ? 'INVITED' : 'NOT_INVITED',
+      invitationId: s.invitation_id || null
     })),
-    pendingInvitations: pending.rows.map((i) => ({
-      id: i.id, isRejected: i.is_rejected, inviterName: i.inviter_name
+    pendingInvitations: pending.map((i) => ({
+      id: i.id, isRejected: false, inviterName: i.inviter_name, purpose: i.purpose,
+      targetStudentName: i.target_student_name || null,
+      expiresAt: i.expires_at
     })),
     teachers: teachers.rows.map((t) => ({
       id: t.id, name: t.name, subject: t.subject, joined: Boolean(t.terms)

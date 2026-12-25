@@ -5,15 +5,24 @@ const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/g
 
 exports.singleImage = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
   fileFilter: (req, file, cb) => {
     if (!ALLOWED_TYPES.has(file.mimetype)) return cb(new Error('이미지 파일만 업로드할 수 있습니다.'));
     cb(null, true);
   }
 }).single('image');
 
+async function decodeImage(buffer) {
+  const meta = await sharp(buffer, { limitInputPixels: 25_000_000 }).metadata();
+  if (!ALLOWED_TYPES.has(meta.format ? `image/${meta.format === 'jpeg' ? 'jpeg' : meta.format}` : '')) {
+    throw new Error('이미지 파일만 업로드할 수 있습니다.');
+  }
+  return meta;
+}
+
 exports.toProfileWebp = async (buffer) => {
-  return sharp(buffer)
+  await decodeImage(buffer);
+  return sharp(buffer, { limitInputPixels: 25_000_000 })
     .rotate()
     .resize(256, 256, { fit: 'cover' })
     .webp({ quality: 82 })

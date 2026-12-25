@@ -1,9 +1,10 @@
 const express = require('express');
 const router = express.Router();
+const asyncHandler = require('../utils/asyncHandler');
 const invitationController = require('../controllers/invitationController');
 
-router.get('/:id', invitationController.getInvitation);
-router.post('/:id/reject', invitationController.rejectInvitation);
-router.post('/:id/accept', invitationController.acceptInvitation);
+router.post('/', asyncHandler(invitationController.getInvitation));
+router.post('/accept', asyncHandler(invitationController.acceptInvitation));
+router.post('/reset-password', asyncHandler(invitationController.resetPassword));
 
 module.exports = router;

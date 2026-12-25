@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { apiFetch, setCsrfToken } from './api';
 
 export function useUser() {
   const [user, setUser] = useState(null);
@@ -6,10 +7,11 @@ export function useUser() {
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch('/api/auth/check', { credentials: 'include' });
-      const data = await res.json();
+      const data = await apiFetch('/api/auth/check');
+      setCsrfToken(data.csrf || '');
       setUser(data.hasCookie && data.user ? data.user : null);
     } catch {
+      setCsrfToken('');
       setUser(null);
     } finally {
       setLoading(false);
