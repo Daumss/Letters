@@ -61,7 +61,19 @@ function signTicket(payload) {
 }
 
 function verifyTicket(token, expectedType) {
-  const payload = jwt.verify(token, getAuthSecret(), { algorithms: ['HS512'] });
+  if (!token || typeof token !== 'string') {
+    const err = new Error('유효하지 않은 요청입니다. 다시 로그인해 주세요.');
+    err.status = 400;
+    throw err;
+  }
+  let payload;
+  try {
+    payload = jwt.verify(token, getAuthSecret(), { algorithms: ['HS512'] });
+  } catch (e) {
+    const err = new Error('요청이 만료되었거나 유효하지 않습니다. 다시 로그인해 주세요.');
+    err.status = 400;
+    throw err;
+  }
   if (expectedType && payload.type !== expectedType) {
     const err = new Error('유효하지 않은 요청입니다.');
     err.status = 400;

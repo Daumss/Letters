@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const UserModel = require('../models/userModel');
+const SchoolModel = require('../models/schoolModel');
 const { singleImage, toProfileWebp } = require('../bridge/upload');
 const { clearAuthCookie } = require('../bridge/security');
 const { httpError } = require('../utils/http');
@@ -56,8 +57,16 @@ exports.uploadSchoolIcon = async (req, res) => {
     if (err) return res.status(400).json({ error: err.message });
     if (!req.file) return res.status(400).json({ error: '이미지를 선택해 주세요.' });
     try {
+      let schoolId = req.user.schoolId;
+      if (req.user.isGlobalAdmin && req.body && req.body.schoolId) {
+        const raw = Number(req.body.schoolId);
+        if (!Number.isInteger(raw) || raw <= 0) return res.status(400).json({ error: '학교 id가 올바르지 않습니다.' });
+        const school = await SchoolModel.findById(raw);
+        if (!school) return res.status(404).json({ error: '학교를 찾을 수 없습니다.' });
+        schoolId = raw;
+      }
       const webp = await toProfileWebp(req.file.buffer);
-      await UserModel.setSchoolIcon(req.user.schoolId, webp);
+      await UserModel.setSchoolIcon(schoolId, webp);
       res.json({ status: 'SUCCESS' });
     } catch {
       res.status(400).json({ error: '이미지 변환 실패' });

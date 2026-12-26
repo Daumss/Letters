@@ -28,3 +28,8 @@ exports.createSchool = async (name, client = pool) => {
   );
   return result.rows[0];
 };
+
+exports.listAll = async () => {
+  const result = await pool.query('SELECT id, name FROM schools ORDER BY name ASC');
+  return result.rows;
+};

@@ -30,6 +30,8 @@ export default function ComposePage() {
   const [existingMedia, setExistingMedia] = useState([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftStatus, setDraftStatus] = useState('');
   const [loadingData, setLoadingData] = useState(true);
   const [darkMode, setDarkMode] = useState(() => typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : false);
 
@@ -47,6 +49,18 @@ export default function ComposePage() {
     let cancelled = false;
     (async () => {
       setLoadingData(true); setError('');
+      if (!editId && !replyTo) {
+        try {
+          const data = await apiFetch('/api/letters/draft');
+          if (!cancelled && data.draft) {
+            setTitle(data.draft.title || '');
+            setContents(data.draft.contents || '');
+            setExistingMedia(Array.isArray(data.draft.media) ? data.draft.media : []);
+            setSelected(Array.isArray(data.draft.recipients) ? data.draft.recipients : []);
+            setIsSchoolLetter(Boolean(data.draft.is_school_letter) && Boolean(user.isAdmin));
+          }
+        } catch (err) { if (!cancelled) setError(err.message); }
+      }
       try {
         if (editId) {
           const data = await apiFetch(`/api/letters/${editId}`);
@@ -110,6 +124,23 @@ export default function ComposePage() {
     finally { setSaving(false); }
   };
 
+  const saveDraft = async () => {
+    setError('');
+    setSavingDraft(true);
+    try {
+      const payload = {
+        title: title.trim() || null,
+        contents,
+        media: existingMedia.map(toMediaName).filter(Boolean),
+        recipients: selected.map((r) => ({ id: r.id, isStudent: r.isStudent, name: r.name })),
+        isSchoolLetter: Boolean(isSchoolLetter && user.isAdmin)
+      };
+      await apiFetch('/api/letters/draft', { method: 'PUT', body: JSON.stringify(payload) });
+      setDraftStatus('saved');
+    } catch (err) { setError(err.message); }
+    finally { setSavingDraft(false); }
+  };
+
   if (loading || !user) return null;
   const canCompose = user.role === 'STUDENT' || Boolean(replyTo);
   const showRecipientPicker = !editId && !replyTo && user.role === 'STUDENT';
@@ -117,8 +148,12 @@ export default function ComposePage() {
   return (
     <Common user={user}>
       <div className="page">
-        <h1 className="page-title">{editId ? '편지 수정' : replyTo ? '답장 쓰기' : '편지 쓰기'}</h1>
+        <div>
+          <h1 className="page-title">{editId ? '편지 수정' : replyTo ? '답장 쓰기' : '편지 쓰기'}</h1>
+          <p className="muted" style={{ marginTop: 6 }}>{editId ? '보낸 편지를 다듬습니다.' : replyTo ? '답장을 씁니다.' : '마음을 편지로 남깁니다.'}</p>
+        </div>
         {error && <p className="error-text">{error}</p>}
+        {draftStatus === 'saved' && <p className="muted small">초안이 저장되었습니다.</p>}
         {!canCompose && !editId && <p className="muted">선생님은 받은 편지에서 답장만 보낼 수 있습니다.</p>}
 
         {replyTarget && (
@@ -181,8 +216,9 @@ export default function ComposePage() {
           )}
 
           <div className="action-row">
+            <button type="button" className="btn" onClick={saveDraft} disabled={savingDraft || loadingData}>{savingDraft ? '초안 저장 중...' : '임시 저장'}</button>
             <button type="submit" className="btn primary" disabled={saving || loadingData || (!canCompose && !editId)}>{saving ? '저장 중...' : editId ? '수정 저장' : '보내기'}</button>
-            <button type="button" className="btn" onClick={() => navigate(-1)}>취소</button>
+            <button type="button" className="btn" onClick={() => navigate(editId ? `/letters/${editId}` : (replyTo ? `/letters/${replyTo}` : '/letters'))}>취소</button>
           </div>
         </form>
       </div>

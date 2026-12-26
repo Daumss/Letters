@@ -27,7 +27,7 @@ function validateLink(row) {
 exports.getInvitation = async (req, res) => {
   const row = await InvitationModel.findByToken(readToken(req));
   validateLink(row);
-  const terms = row.purpose === 'invite' ? getTerms() : '';
+  const terms = (row.purpose === 'invite' || row.purpose === 'onboard') ? getTerms() : '';
   res.json({ invitation: row, terms });
 };
 
@@ -35,21 +35,61 @@ exports.acceptInvitation = async (req, res) => {
   const token = readToken(req);
   const row = await InvitationModel.findByToken(token);
   validateLink(row);
-  if (row.purpose !== 'invite') throw httpError(404, '초대장을 찾을 수 없습니다.');
-
-  const gradYear = parseGradYear(req.body.gradYear);
-  const name = normalizeText(req.body.name, 17);
-  if (!gradYear || !name) throw httpError(400, '졸업년도와 이름을 입력해 주세요.');
-  const passwordHash = hashPassword(req.body.password);
+  if (row.purpose !== 'invite' && row.purpose !== 'onboard') throw httpError(404, '초대장을 찾을 수 없습니다.');
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const invite = await InvitationModel.findByTokenForUpdate(client, token);
     validateLink(invite);
-    if (invite.purpose !== 'invite') throw httpError(404, '초대장을 찾을 수 없습니다.');
+    if (invite.purpose !== 'invite' && invite.purpose !== 'onboard') throw httpError(404, '초대장을 찾을 수 없습니다.');
     const school = await client.query('SELECT id FROM schools WHERE id = $1 FOR UPDATE', [invite.school_id]);
     if (!school.rows[0]) throw httpError(404, '학교를 찾을 수 없습니다.');
+
+    // Onboard: pre-registered person, consent + password setup, auto login.
+    if (invite.purpose === 'onboard') {
+      if (invite.target_student_id) {
+        const st = await client.query('SELECT id, terms, password_hash, auth_version FROM students WHERE id = $1 AND school_id = $2 FOR UPDATE', [invite.target_student_id, invite.school_id]);
+        const student = st.rows[0];
+        if (!student) throw httpError(404, '대상 학생을 찾을 수 없습니다.');
+        if (student.terms && student.password_hash) {
+          await InvitationModel.markUsed(client, invite.id);
+          await client.query('COMMIT');
+          const csrf = setAuthCookie(res, req, { role: 'STUDENT', id: student.id, authVersion: student.auth_version || 0 });
+          return res.json({ status: 'SUCCESS', csrf });
+        }
+        const passwordHash = hashPassword(req.body.password);
+        let authVersion = student.auth_version || 0;
+        if (!student.password_hash) {
+          const updated = await StudentModel.setPasswordIfEmpty(client, student.id, passwordHash);
+          if (updated) authVersion = updated.auth_version;
+        }
+        if (!student.terms) await StudentModel.setTerms(student.id, client);
+        await client.query('UPDATE invitations SET student_id = $1 WHERE id = $2', [student.id, invite.id]);
+        await InvitationModel.markUsed(client, invite.id);
+        await client.query('COMMIT');
+        const csrf = setAuthCookie(res, req, { role: 'STUDENT', id: student.id, authVersion });
+        return res.json({ status: 'SUCCESS', csrf });
+      }
+      if (invite.target_teacher_id) {
+        const tt = await client.query('SELECT id, terms, auth_version FROM teachers WHERE id = $1 FOR UPDATE', [invite.target_teacher_id]);
+        const teacher = tt.rows[0];
+        if (!teacher) throw httpError(404, '대상 선생님을 찾을 수 없습니다.');
+        const inSchool = await client.query('SELECT 1 FROM teacher_schools WHERE teacher_id = $1 AND school_id = $2', [teacher.id, invite.school_id]);
+        if (!inSchool.rowCount) throw httpError(404, '대상 선생님을 찾을 수 없습니다.');
+        if (!teacher.terms) await client.query('UPDATE teachers SET terms = NOW() WHERE id = $1', [teacher.id]);
+        await InvitationModel.markUsed(client, invite.id);
+        await client.query('COMMIT');
+        const csrf = setAuthCookie(res, req, { role: 'TEACHER', id: teacher.id, authVersion: teacher.auth_version || 0 });
+        return res.json({ status: 'SUCCESS', csrf });
+      }
+      throw httpError(400, '대상 사용자가 지정되지 않은 링크입니다.');
+    }
+
+    const gradYear = parseGradYear(req.body.gradYear);
+    const name = normalizeText(req.body.name, 17);
+    if (!gradYear || !name) throw httpError(400, '졸업년도와 이름을 입력해 주세요.');
+    const passwordHash = hashPassword(req.body.password);
 
     const students = await StudentModel.findStudents(invite.school_id, gradYear, name, client);
     if (students.some((s) => s.terms)) {

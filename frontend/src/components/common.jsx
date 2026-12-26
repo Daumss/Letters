@@ -105,7 +105,7 @@ export default function Common({ user, children }) {
               </button>
             )}
 
-            {user?.isAdmin && (
+            {(user?.isAdmin || user?.isGlobalAdmin) && (
               <button className="nav-item" onClick={() => navigate(`/admin${window.location.search}`)} title="관리">
                 <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 21h18" /><path d="M5 21V7l7-4 7 4v14" /><path d="M9 21v-6h6v6" /><path d="M9 10h.01M15 10h.01M12 10h.01" /></svg>
                 <span className="nav-label">관리</span>
@@ -128,7 +128,7 @@ export default function Common({ user, children }) {
                   </div>
                   <div className="dropdown-divider" />
                   <button className="dropdown-item" onClick={() => { setDropdownOpen(false); navigate('/profile'); }}>내 정보</button>
-                  {user?.isAdmin && <button className="dropdown-item" onClick={() => { setDropdownOpen(false); navigate('/admin'); }}>관리</button>}
+                  {(user?.isAdmin || user?.isGlobalAdmin) && <button className="dropdown-item" onClick={() => { setDropdownOpen(false); navigate('/admin'); }}>관리</button>}
                   <div className="dropdown-divider" />
                   <button className="dropdown-item danger" onClick={() => { setDropdownOpen(false); handleLogout(); }}>로그아웃</button>
                 </div>

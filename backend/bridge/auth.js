@@ -10,7 +10,7 @@ function readBearer(req) {
 async function loadUser(role, id, schoolIdOverride) {
   if (role === 'STUDENT') {
     const { rows } = await pool.query(
-      `SELECT s.id, s.name, s.school_id, s.grad_year, s.photo_url, s.is_admin, s.terms, s.auth_version,
+      `SELECT s.id, s.name, s.school_id, s.grad_year, s.photo_url, s.is_admin, s.is_global_admin, s.terms, s.auth_version,
               sc.name AS school_name, (sc.icon IS NOT NULL) AS has_school_icon, sc.admin_settings
        FROM students s
        JOIN schools sc ON sc.id = s.school_id
@@ -22,7 +22,7 @@ async function loadUser(role, id, schoolIdOverride) {
     return {
       role, id: row.id, name: row.name, schoolId: row.school_id,
       schoolName: row.school_name, hasSchoolIcon: Boolean(row.has_school_icon),
-      isAdmin: row.is_admin, gradYear: row.grad_year,
+      isAdmin: row.is_admin, isGlobalAdmin: row.is_global_admin, gradYear: row.grad_year,
       photoUrl: row.photo_url, terms: row.terms, adminSettings: row.admin_settings,
       authVersion: row.auth_version || 0,
     };
@@ -31,7 +31,7 @@ async function loadUser(role, id, schoolIdOverride) {
   if (role === 'TEACHER') {
     const requested = Number(schoolIdOverride);
     const { rows } = await pool.query(
-      `SELECT t.id, t.name, t.subject, t.photo_url, t.terms, t.auth_version,
+      `SELECT t.id, t.name, t.subject, t.photo_url, t.terms, t.auth_version, t.is_global_admin,
               ts.school_id, sc.name AS school_name, (sc.icon IS NOT NULL) AS has_school_icon, sc.admin_settings
        FROM teachers t
        JOIN teacher_schools ts ON ts.teacher_id = t.id
@@ -45,7 +45,7 @@ async function loadUser(role, id, schoolIdOverride) {
     return {
       role, id: row.id, name: row.name, schoolId: row.school_id,
       schoolName: row.school_name, hasSchoolIcon: Boolean(row.has_school_icon),
-      isAdmin: false, subject: row.subject, photoUrl: row.photo_url,
+      isAdmin: false, isGlobalAdmin: row.is_global_admin, subject: row.subject, photoUrl: row.photo_url,
       terms: row.terms, adminSettings: row.admin_settings,
       authVersion: row.auth_version || 0,
     };
@@ -97,6 +97,6 @@ exports.optionalAuth = async (req, _res, next) => {
 };
 
 exports.requireAdmin = (req, res, next) => {
-  if (!req.user || !req.user.isAdmin) return res.status(403).json({ error: '학교 관리자 권한이 필요합니다.' });
+  if (!req.user || (!req.user.isAdmin && !req.user.isGlobalAdmin)) return res.status(403).json({ error: '관리자 권한이 필요합니다.' });
   next();
 };

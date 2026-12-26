@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict VQpniOrA5y5ExKexxizwQZvBPfPzXhkCuTSGH20OH8AZrpjWHp8mlXNXDZzkRQI
+\restrict wozGPwDmbN0gtIvXone94oEGPyClfkR4Vsh47fgXRqQIOmLPf6dmYsoAi2jdy6F
 
 -- Dumped from database version 18.7
 -- Dumped by pg_dump version 18.7
@@ -40,7 +40,8 @@ CREATE TABLE public.invitations (
     used_at timestamp with time zone,
     created_by integer,
     target_student_id integer,
-    CONSTRAINT invitations_purpose_check CHECK ((purpose = ANY (ARRAY['invite'::text, 'password_reset'::text])))
+    target_teacher_id integer,
+    CONSTRAINT invitations_purpose_check CHECK ((purpose = ANY (ARRAY['invite'::text, 'password_reset'::text, 'onboard'::text])))
 );
 
 
@@ -62,6 +63,36 @@ CREATE SEQUENCE public.invitations_id_seq
 --
 
 ALTER SEQUENCE public.invitations_id_seq OWNED BY public.invitations.id;
+
+
+--
+-- Name: letter_drafts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.letter_drafts (
+    id integer NOT NULL,
+    user_id integer NOT NULL,
+    title text,
+    contents text DEFAULT ''::text NOT NULL,
+    media text[] DEFAULT '{}'::text[],
+    recipients jsonb DEFAULT '[]'::jsonb NOT NULL,
+    is_school_letter boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
+);
+
+
+--
+-- Name: letter_drafts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.letter_drafts ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.letter_drafts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
 
 
 --
@@ -223,7 +254,8 @@ CREATE TABLE public.students (
     photo_blob bytea,
     password_hash text,
     password_updated_at timestamp with time zone,
-    auth_version integer DEFAULT 0 NOT NULL
+    auth_version integer DEFAULT 0 NOT NULL,
+    is_global_admin boolean DEFAULT false NOT NULL
 );
 
 
@@ -269,7 +301,8 @@ CREATE TABLE public.teachers (
     terms timestamp with time zone,
     photo_url text,
     photo_blob bytea,
-    auth_version integer DEFAULT 0 NOT NULL
+    auth_version integer DEFAULT 0 NOT NULL,
+    is_global_admin boolean DEFAULT false NOT NULL
 );
 
 
@@ -334,6 +367,22 @@ ALTER TABLE ONLY public.teachers ALTER COLUMN id SET DEFAULT nextval('public.tea
 
 ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT invitations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: letter_drafts letter_drafts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.letter_drafts
+    ADD CONSTRAINT letter_drafts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: letter_drafts letter_drafts_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.letter_drafts
+    ADD CONSTRAINT letter_drafts_user_id_key UNIQUE (user_id);
 
 
 --
@@ -578,5 +627,5 @@ ALTER TABLE ONLY public.teacher_schools
 -- PostgreSQL database dump complete
 --
 
-\unrestrict VQpniOrA5y5ExKexxizwQZvBPfPzXhkCuTSGH20OH8AZrpjWHp8mlXNXDZzkRQI
+\unrestrict wozGPwDmbN0gtIvXone94oEGPyClfkR4Vsh47fgXRqQIOmLPf6dmYsoAi2jdy6F
 

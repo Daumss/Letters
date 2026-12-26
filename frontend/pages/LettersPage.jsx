@@ -156,7 +156,10 @@ function LetterList({ user }) {
     <Common user={user}>
       <div className="page">
         <div className="page-head">
-          <h1 className="page-title">편지</h1>
+          <div>
+            <h1 className="page-title">편지</h1>
+            <p className="muted" style={{ marginTop: 6 }}>주고받은 편지를 모아봅니다.</p>
+          </div>
           <div className="view-toggle" role="group" aria-label="편지 목록 보기">
             <button type="button" className={view === 'compact' ? 'active' : ''} onClick={() => setView('compact')}>캠팩트</button>
             <button type="button" className={view === 'split' ? 'active' : ''} onClick={() => setView('split')}>나누어 보기</button>

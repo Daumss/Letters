@@ -110,7 +110,10 @@ export default function ProfilePage() {
   return (
     <Common user={user}>
       <div className="page">
-        <h1 className="page-title">내 정보</h1>
+        <div>
+          <h1 className="page-title">내 정보</h1>
+          <p className="muted" style={{ marginTop: 6 }}>프로필, 비밀번호, 알림을 관리합니다.</p>
+        </div>
         {error && <p className="error-text">{error}</p>}
         {message && <p className="success-text">{message}</p>}
 

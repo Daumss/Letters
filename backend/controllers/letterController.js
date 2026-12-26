@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const LetterModel = require('../models/letterModel');
+const LetterDraftModel = require('../models/draftModel');
 const { notify } = require('../bridge/push');
 const { httpError } = require('../utils/http');
 
@@ -28,9 +29,60 @@ exports.listLetters = async (req, res) => {
 };
 
 exports.getLetter = async (req, res) => {
-  const letter = await LetterModel.findById(req.params.id, req.user);
-  if (!letter) return res.status(404).json({ error: '편지를 찾을 수 없습니다.' });
-  res.json(letter);
+  try {
+    const letter = await LetterModel.findById(req.params.id, req.user);
+    if (!letter) return res.status(404).json({ error: '편지를 찾을 수 없습니다.' });
+    res.json(letter);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: '편지 조회 실패' });
+  }
+};
+
+exports.getDraft = async (req, res) => {
+  try {
+    res.json({ draft: await LetterDraftModel.findByUser(req.user.id) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: '초안 조회 실패' });
+  }
+};
+
+exports.upsertDraft = async (req, res) => {
+  const { title, contents, media, recipients, isSchoolLetter } = req.body || {};
+  if (typeof contents !== 'string') {
+    throw httpError(400, '편지 내용을 입력해 주세요.');
+  }
+  if (title !== undefined && title !== null && typeof title !== 'string') {
+    throw httpError(400, '제목이 올바르지 않습니다.');
+  }
+  if (!Array.isArray(recipients)) {
+    throw httpError(400, '받는 사람 정보가 올바르지 않습니다.');
+  }
+  if (recipients.length > 30) {
+    throw httpError(400, '받는 사람은 최대 30명입니다.');
+  }
+  if (recipients.some((r) => !r || typeof r.isStudent !== 'boolean')) {
+    throw httpError(400, '받는 사람 정보가 올바르지 않습니다.');
+  }
+
+  try {
+    const draft = await LetterDraftModel.save(req.user, { title, contents, media, recipients, isSchoolLetter });
+    res.json({ draft });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: '초안 저장 실패' });
+  }
+};
+
+exports.deleteDraft = async (req, res) => {
+  try {
+    await LetterDraftModel.remove(req.user.id);
+    res.json({ status: 'SUCCESS' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: '초안 삭제 실패' });
+  }
 };
 
 exports.createLetter = async (req, res) => {
@@ -97,6 +149,7 @@ exports.createLetter = async (req, res) => {
       );
     }
     await client.query('COMMIT');
+    await LetterDraftModel.remove(req.user.id).catch((err) => console.error('초안 삭제 실패:', err.message));
     const result = LetterModel.formatLetter(letter, req.user);
     const targets = await LetterModel.getRecipients(letter.id);
     notify(targets, {

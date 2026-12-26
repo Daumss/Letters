@@ -27,7 +27,10 @@ export default function HomePage() {
   return (
     <Common user={user}>
       <div className="page">
-        <h1 className="page-title">메인</h1>
+        <div>
+          <p className="muted" style={{ marginBottom: 6 }}>Letters</p>
+          <h1 className="page-title">{user.schoolName || '메인'}</h1>
+        </div>
         {error && <p className="error-text">{error}</p>}
 
         {home && user.role === 'STUDENT' && (
